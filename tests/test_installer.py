@@ -431,7 +431,6 @@ echo "failed: ${failed[*]-}"
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual([Path(p).name for p in r.stdout.split()], ["gohi", "rshi"])
 
-    @unittest.skipUnless(shutil.which("flock"), "needs flock")
     def test_native_fedora_dependencies(self):
         packages = (STICK / "root/usr/local/lib/t3os/packages.sh").read_text().split("base_packages=(")[1].split(")")[0].split()
         self.assertTrue({"tar", "gzip", "xz", "unzip"}.issubset(packages))
