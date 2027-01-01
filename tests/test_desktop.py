@@ -69,7 +69,7 @@ class DesktopTests(unittest.TestCase):
             home, tools = Path(tmp, "home"), Path(tmp, "bin")
             (home / ".config/t3os").mkdir(parents=True)
             tools.mkdir()
-            for name in ("xrdb", "feh", "tint2"):
+            for name in ("xrdb", "feh", "lxpanel"):
                 (tools / name).write_text("#!/bin/sh\n")
             # Stands in for ImageMagick: the copy is the picture, and a log counts the runs.
             (tools / "magick").write_text('#!/bin/sh\nfor last; do :; done\ncp "$1" "${last#png:}"\necho run >>"$HOME/runs"\n'
@@ -165,7 +165,7 @@ class DesktopTests(unittest.TestCase):
         firstboot = (sbin / "t3os-firstboot").read_text()
         desktop = firstboot.split("\ndesktop() {", 1)[1].split("}", 1)[0]
         mocks = r"""
-apt-get() { :; }
+dnf() { :; }
 usermod() { :; }
 glib-compile-schemas() { :; }
 google-chrome-stable() { :; }
@@ -260,7 +260,7 @@ systemctl() {
             self.assertIn("  SETTING UP: STEP 10 OF 10, 12 MIN  ", Path(tmp, "issue.d/t3os.issue").read_text())
         self.assertEqual(re.findall(r"^t3os .*$", issue, re.M), ["t3os Alpha Release 0.0.1 (abcdef0)"])
         self.assertEqual(re.findall(r"^  t3os: .*$", issue, re.M), ["  t3os: ready: ssh a@b"])
-        self.assertIn("Ubuntu 26.04 \\n (\\l)\n", issue)
+        self.assertIn("Fedora Server 45 \\n (\\l)\n", issue)
         self.assertIn("■ installing x", issue)
         self.assertRegex(issue, r"\x1b\[30;42m  READY ")  # green
         self.assertEqual(list(bars.values()), [

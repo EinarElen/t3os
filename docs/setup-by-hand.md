@@ -10,20 +10,20 @@ Run the commands on your own computer, in a terminal.
 
 First install the tools that you need:
 
-- **Mac:** run `xcode-select --install`, and then `brew install xorriso` with
+- **Mac:** run `xcode-select --install`, and then `brew install xorriso mtools` with
   [Homebrew](https://brew.sh).
-- **Ubuntu or Debian:** run `sudo apt install python3 curl xorriso`.
-- **Fedora:** run `sudo dnf install xorriso`.
-- **Arch:** run `sudo pacman -S libisoburn`.
+- **Ubuntu or Debian:** run `sudo apt install python3 curl xorriso mtools`.
+- **Fedora:** run `sudo dnf install xorriso mtools`.
+- **Arch:** run `sudo pacman -S libisoburn mtools`.
 
 Then get t3os:
 
 ```sh
-sh -c 'd=$(mktemp -d ~/.t3os.XXXXXX) && curl -fsSL https://github.com/pingdotgg/t3os/releases/latest/download/t3os.tar.gz | tar xzf - -C "$d" && mv "$d/t3os" ~ && rmdir "$d"'
-cd ~/t3os
+git clone --branch fedora https://github.com/EinarElen/t3os.git ~/t3os-fedora
+cd ~/t3os-fedora
 ```
 
-If you have an old `~/t3os` folder, rename it first. Old files must not get into the
+If you have an old `~/t3os-fedora` folder, rename it first. Old files must not get into the
 installer.
 
 If `~/.ssh/id_ed25519.pub` does not exist, make a key with
@@ -75,7 +75,7 @@ All settings are at the top of [`stick/build.sh`](../stick/build.sh).
 T3OS_CONFIG=~/.config/t3os/build.env stick/build.sh
 ```
 
-The first time, this downloads about 4 GB: Ubuntu, and the packages that t3os adds. If it
+The first time, this downloads about 4 GB: the Fedora Server DVD. If it
 says that it could not get the packages, the stick still works, and the PC downloads them
 in step 4. It ends with `built ... (build <id>)`.
 Write down the ID.
@@ -100,8 +100,7 @@ It asks for the password of your computer. Wait for `wrote and verified`.
 
 1. Copy every file you want to keep from the PC to another place.
 2. Disconnect all other drives from the PC. The installer picks the disk by
-   itself. Do not connect a disk with an older Ubuntu again before you read
-   [this](../README.md#the-pc-does-not-start-with-a-disk-from-an-older-ubuntu).
+   itself.
 3. Plug in the stick and the Ethernet cable. Turn the PC on.
 4. Open the boot menu and choose the USB drive. The key is often F7, F11 or F12.
    A PC with an empty disk usually starts the stick by itself.
@@ -111,7 +110,7 @@ It asks for the password of your computer. Wait for `wrote and verified`.
 6. The PC installs for about 5 minutes and restarts. Take out the stick when the screen
    goes black, not before. If you pull it out earlier, the install stops with an error.
 7. It now downloads and installs the tools. This usually takes 5 to 15 minutes,
-   longer on a slow network (10 to 30 minutes without the package layer). The screen
+   longer on a slow network. The screen
    shows each step. At the end it says `ready`, and the PC restarts one more time.
    Wait for that.
 8. If you want the PC to start by itself after a power cut, open its firmware settings
@@ -213,7 +212,7 @@ Run the check for each agent you signed in to in step 6.
 warnings that are normal.
 Now write over the USB drive, or keep it in a safe place. It holds the keys of
 your PC. The same secrets are on your computer, in `~/.config/t3os/secrets` and
-`~/t3os/stick/.cache`. Delete these two folders if you do not plan another PC.
+`~/t3os-fedora/stick/.cache`. Delete these two folders if you do not plan another PC.
 
 ## Try it in a virtual machine
 

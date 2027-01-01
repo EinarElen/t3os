@@ -52,21 +52,14 @@ These come from real setup sessions. Each one fixed a failure that happened.
 
 ## 1. Find the t3os files
 
-This playbook is in the t3os folder, usually `~/t3os`. Below, `~/t3os` means
-that folder.
+This playbook is in the t3os folder, usually `~/t3os-fedora`. Use the checkout containing this playbook.
 
 If the user wants to update an existing box, stop here and follow
 [Updates](../docs/daily-use.md#updates). A reinstall erases the disk.
 An agent on the box does that update.
 
-- `~/t3os/VERSION` has the version and its commit. Compare it with the newest
-  release: `curl -fsSL https://github.com/pingdotgg/t3os/releases/latest/download/VERSION`.
-  If yours is older, rename `~/t3os`, download again, and move
-  `stick/.cache/ubuntu-*.iso` into the new `stick/.cache/`. Move only that file: each
-  release has its own package layer. Never unpack over an old folder. Old files can get
-  into the installer.
-- If `~/t3os/.git` exists, it is a developer's checkout. Run
-  `git -C ~/t3os pull --ff-only`. If that fails, say so in one line and continue.
+Use the fedora branch of https://github.com/EinarElen/t3os. Check the branch
+and worktree before pulling. Never download the upstream Ubuntu release.
 
 ## 2. Start the download
 
@@ -79,14 +72,10 @@ First check two things, because each one can stop the setup.
   In native Windows, stop after you explain it.
 
 Then start the downloads in the background:
-`~/t3os/stick/build.sh fetch`. It gets the Ubuntu ISO (2.9 GB) and the package layer of
-this release (1.2 GB). Both resume after a break, and it checks both checksums. With the
-layer, the PC downloads almost no packages at its first start. If only the layer fails,
-run fetch once more. If it fails again, go on without it: the first start then takes
-longer. If a tool is missing, it names the tool and stops before the download. Install
+`~/t3os-fedora/stick/build.sh fetch`. It verifies the Fedora Server DVD (4.1 GB) and resumes interrupted downloads. If a tool is missing, it names the tool and stops before the download. Install
 it, or give the user the command when `sudo` asks for a password. On a Mac without
 Homebrew, the user installs it from https://brew.sh in Terminal. To reuse a previous
-download, copy only the original Ubuntu ISO into the new `stick/.cache/` before running
+download, copy only the original Fedora DVD into the new `stick/.cache/` before running
 fetch. It will check the file again.
 
 Do not wait for the download, and do not write an introduction. Go on with section 3. The
@@ -98,7 +87,7 @@ Run these checks in parallel. They take seconds. Section 4 turns them into the p
 
 - **Optional tools.** `gh` and `tailscale`. The Tailscale app on macOS has its
   command at `/Applications/Tailscale.app/Contents/MacOS/Tailscale`.
-- **Disk space.** About 10 GB free: `df -h ~/t3os`.
+- **Disk space.** About 10 GB free: `df -h ~/t3os-fedora`.
 - **Network.** Wi-Fi or Ethernet. The saved Wi-Fi networks: on macOS,
   `networksetup -listpreferredwirelessnetworks <wifi interface>` (find the
   interface with `networksetup -listallhardwareports`). On Linux,
@@ -263,24 +252,20 @@ For one box, set `T3OS_HOSTNAME`. For several, set
 `T3OS_HOSTNAME_PREFIX` instead (with neither, boxes are
 `t3os-<MAC>`).
 
-After the install, the PC sends one anonymous "install completed" ping
-(`docs/security.md`, "What t3os sends"). It needs no line in the plan and no question. If
-the user asks what t3os sends, tell them. If they do not want it, add
-`T3OS_INSTALL_PING=0`. The builder also obeys `DO_NOT_TRACK=1` from this machine's
-environment, so do not unset it.
+Leave the optional upstream installation ping off.
 
 ## 6. Collect the secrets
 
 Most setups need only the Wi-Fi password. Use a saved one, in
 `~/.config/t3os/secrets/`, when it belongs to the same network. For each secret that is
 missing, use the secret tool, or have the user run
-`~/t3os/stick/secret.sh <name>` in a terminal. It hides the input and writes
+`~/t3os-fedora/stick/secret.sh <name>` in a terminal. It hides the input and writes
 `~/.config/t3os/secrets/<name>`. The names are `wifi`, `tailscale`,
 `claude` and `t3-email`.
 On macOS you can open the terminal. The first time, macOS asks the user to let
 your app control Terminal.
 
-    osascript -e 'tell application "Terminal" to do script "~/t3os/stick/secret.sh tailscale"' -e 'tell application "Terminal" to activate'
+    osascript -e 'tell application "Terminal" to do script "~/t3os-fedora/stick/secret.sh tailscale"' -e 'tell application "Terminal" to activate'
 
 Then wait for the file to exist and be non-empty.
 
@@ -320,7 +305,7 @@ Just before you write, check that the drive has the same model and size. A name 
 
 When the download is done, build:
 
-    T3OS_CONFIG=~/.config/t3os/build.env ~/t3os/stick/build.sh
+    T3OS_CONFIG=~/.config/t3os/build.env ~/t3os-fedora/stick/build.sh
 
 It takes a few minutes and ends with `built ... (build <id>)`. Before writing
 the drive, check in its output that `SSH public keys` comes from
@@ -331,14 +316,14 @@ the plan (an `SSH_KEYS_FILE` or `GITHUB_USER` in the shell wins over
 - **macOS.** Open Terminal with the command. The user checks the drive it
   shows, types `erase`, then their Mac password:
 
-      osascript -e 'tell application "Terminal" to do script "~/t3os/stick/flash.sh diskN"' -e 'tell application "Terminal" to activate'
+      osascript -e 'tell application "Terminal" to do script "~/t3os-fedora/stick/flash.sh diskN"' -e 'tell application "Terminal" to activate'
 
 - **Linux.** If `sudo -n true` works, run
-  `~/t3os/stick/flash.sh sdX '<model> <size>'` yourself, with the model and
+  `~/t3os-fedora/stick/flash.sh sdX '<model> <size>'` yourself, with the model and
   size that the user said yes to. It stops if the drive is another one. If sudo
   needs a password, ask the user to run it in a terminal, without the last part.
 
-Follow `~/t3os/stick/.cache/flash.status`. It shows `writing: ...` and
+Follow `~/t3os-fedora/stick/.cache/flash.status`. It shows `writing: ...` and
 `checking: ...` so you can update the user, then ends with `wrote and verified ...`
 or `failed: ...`. Check that it is from this run, and tell the user to leave the
 drive in place until checking finishes.
@@ -350,9 +335,7 @@ The installer takes
 the largest internal SSD of 60 GB or more, or else the largest internal disk. It
 never takes a USB drive. That may not be the disk with the old system. ERASE
 stops when the box has more than one internal disk. Have the user disconnect the
-disks that they want to keep, or turn them off in the firmware setup. Before
-anyone connects a disk with an older Ubuntu again, read
-[this catch](../README.md#the-pc-does-not-start-with-a-disk-from-an-older-ubuntu).
+disks that they want to keep, or turn them off in the firmware setup.
 
 **The box's screen has one colored bar.** Pink: it works, wait. Yellow: nothing broke, but
 the user has to do something, and the screen says what. Red: something broke. Yellow and red
@@ -376,7 +359,7 @@ Guide the user one step at a time:
 4. The install takes about 5 minutes, with no network. The box then reboots.
    Have them pull the drive then. If it stays in, the box does not install again,
    but a box that starts USB drives first stops with the yellow `DISK-NOT-EMPTY`.
-5. First boot usually takes 5 to 15 minutes (10 to 30 without the package layer)
+5. First boot usually takes 10 to 30 minutes
    and resumes after a power cut. The screen shows each step and ends with SSH
    details. If a step stalls over 15 minutes, check its log over SSH or ask for
    a photo.
@@ -386,7 +369,7 @@ Guide the user one step at a time:
 Before power-on, start `wait.sh` in the background (leave out `<name>` with a
 stick for several PCs; add `-i <key>` at the end when section 5 needs one):
 
-    ~/t3os/stick/wait.sh <user> <build-id> <name>
+    ~/t3os-fedora/stick/wait.sh <user> <build-id> <name>
 
 It checks the build ID and hostname, prints each step, follows address changes,
 and ends with `ready: <address>`. Update the user as steps move. Without a
@@ -420,7 +403,7 @@ If `wait.sh` exits 2, the line before `ready:` says what is missing:
 ### Second SSD on a new box
 
 If the user has a spare internal SSD for T3 Code, prefer it for the
-`ubuntu-vg/t3` volume. This separates database I/O from builds. Keep other
+`t3os/t3` volume. This separates database I/O from builds. Keep other
 drives disconnected during the automatic install. Only do this on a fresh
 box with the separate `t3` volume, before pairing or starting work.
 
@@ -434,14 +417,14 @@ box with the separate `t3` volume, before pairing or starting work.
    or if any probe fails.
 3. Name the spare by model, serial and size. Get explicit permission to
    initialize that disk for permanent use. Both disks must stay connected.
-4. Run `sudo vgextend ubuntu-vg <spare>`, then
+4. Run `sudo vgextend t3os <spare>`, then
    `sudo pvmove -n t3 <source-PV> <spare>`. Wait for completion. Never use
    force flags. Check `sudo lvs -a -o lv_name,devices` again. Only `t3`
    should be on the spare. Its mount paths stay the same.
 
 ## 11. Finish over SSH
 
-Do all of this without asking. The plan covers it. Run from `~/t3os`. Start with
+Do all of this without asking. The plan covers it. Run from `~/t3os-fedora`. Start with
 Tailscale, because a proxy can be reachable only there. Then the agent screens, and wait for
 the end: `desktop.sh` writes the settings of Claude Code and Codex too, and can restart the
 box's services. Run the rest in parallel.
@@ -495,7 +478,7 @@ box's services. Run the rest in parallel.
 
   - Subscription: the user runs `claude setup-token` in a separate terminal (not with Run
     in T3 Code, which saves terminal output on disk, and this token stays valid for a long
-    time), then `~/t3os/stick/secret.sh claude`. Do not run `setup-token` yourself.
+    time), then `~/t3os-fedora/stick/secret.sh claude`. Do not run `setup-token` yourself.
 
         python3 -c '
         import json, sys
@@ -543,7 +526,7 @@ box's services. Run the rest in parallel.
 
 ## 12. Check it
 
-- Run `~/t3os/bin/t3os-doctor <name>`. Some lines are normal on a healthy box.
+- Run `~/t3os-fedora/bin/t3os-doctor <name>`. Some lines are normal on a healthy box.
   [Known catches](../README.md#the-doctor-prints-warnings-on-a-healthy-pc) lists them.
   Fix each other FAIL that matters for the plan, and explain the rest in one line each.
 - `jobs.t3-local` checks the local environment endpoint. If T3 Connect is
@@ -601,7 +584,7 @@ End with a short summary:
 - The drive holds the box's SSH host key, plus any Wi-Fi password, Tailscale
   key or console password hash you put on it (name only what is on it). Keep it
   private, or write over it. The same secrets are in `~/.config/t3os/secrets/`,
-  `~/t3os/stick/.cache/t3os-*.iso` and `~/t3os/stick/.cache/stage/`.
+  `~/t3os-fedora/stick/.cache/t3os-*.iso` and `~/t3os-fedora/stick/.cache/stage/`.
   If no more boxes will come, offer to delete these, and the `T3OS_PASSWORD_HASH` line
   in `~/.config/t3os/build.env` if there is one.
   If the Tailscale key is reusable, tell the user to revoke it then.
@@ -611,8 +594,8 @@ End with a short summary:
 - [Daily use](../docs/daily-use.md): how to watch agents, update, and remove t3os.
 
 If something failed and you could not fix it, offer to write a bug report for
-https://github.com/pingdotgg/t3os/issues: what happened, the box hardware,
-`~/t3os/VERSION`, the box's `/var/lib/t3os/history.jsonl`, and the relevant log
+the Fedora fork maintainer: what happened, the box hardware,
+`~/t3os-fedora/VERSION`, the box's `/var/lib/t3os/history.jsonl`, and the relevant log
 lines. Remove secrets, names, addresses and home folder paths. Issues are public.
 Show the user the full text, and let them post it.
 
@@ -625,10 +608,10 @@ tell the user that.
 1. The user runs `wsl --install` in PowerShell, restarts, and opens Ubuntu. The
    agent must run inside Ubuntu: install Claude Code or Codex there, or choose the
    distro in T3 Code under Settings, Sharing & access.
-2. Keep `~/t3os` in the Linux home folder. Under `/mnt/c`, private keys have the
+2. Keep `~/t3os-fedora` in the Linux home folder. Under `/mnt/c`, private keys have the
    wrong file mode.
 3. Follow sections 1 to 6 and build as in section 8.
-4. WSL cannot write to a USB drive. Copy `~/t3os/stick/.cache/t3os-*.iso` to the
+4. WSL cannot write to a USB drive. Copy `~/t3os-fedora/stick/.cache/t3os-*.iso` to the
    user's Downloads folder under `/mnt/c/Users/`. They write it with
    [Rufus](https://rufus.ie) (its recommended mode is fine) or
    [balenaEtcher](https://etcher.balena.io), after they check the drive's name and

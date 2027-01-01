@@ -20,7 +20,7 @@ command -v cargo >/dev/null || dnf -y install "${rust_packages[@]}"
 # t3os menu, which Super+A opens above the bar. The main window of T3 Code fills the
 # screen. Its other windows keep their size. type_text changes the keyboard map for letters
 # such as é or я. Openbox must not bind its shortcuts again each time, or clicks wait for it.
-# Ubuntu's keys for scrot and kfmclient only open an error that takes the keyboard, because
+# Default keys for scrot and kfmclient only open an error that takes the keyboard, because
 # t3os has neither.
 sed -e 's|<name>Clearlooks</name>|<name>t3os</name>|' -e 's|<titleLayout>.*</titleLayout>|<titleLayout>LIMC</titleLayout>|' \
   -e 's|<name>sans</name>|<name>IBM Plex Sans Condensed Medium</name>|' -e 's|<size>[89]</size>|<size>11</size>|' \

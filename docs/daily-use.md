@@ -59,22 +59,15 @@ the setup.
 
 ## Updates
 
-These update by themselves: Claude Code and Codex each hour, and Ubuntu security
-fixes, Chrome, the GitHub CLI and Tailscale each day. Running agents keep their
-version until they end, and an open Chrome keeps its version until it closes. An
-update of Tailscale restarts it. This can end an SSH session over Tailscale, so use
-`tmux` for work that must go on.
-
-A new Linux kernel starts at the next restart. The PC never restarts for an update, so
-restart it now and then. It waits for a restart if
-`ssh t3os ls /var/run/reboot-required` finds a file.
+Claude Code and Codex update hourly. DNF checks for Fedora security updates
+automatically. Restart the PC to use a newly installed kernel.
 
 You update these:
 
 | What | How |
 |---|---|
 | T3 Code | The **Update** button in T3 Code, or `ssh -t t3os t3 update` |
-| Other Ubuntu fixes | `ssh -t t3os 'sudo apt update && sudo apt full-upgrade'` |
+| Other Fedora fixes | `ssh -t t3os 'sudo dnf upgrade --refresh'` |
 | t3os itself | Tell an agent on the PC: `Update t3os. Run "t3os update" and follow it.` |
 
 An agent updates t3os, not a script. It reads the release notes, compares them with
@@ -106,7 +99,7 @@ After a power cut the PC [may stay off](../README.md#the-pc-stays-off-after-a-po
 
 The PC shows it on its screen and at each SSH login: `t3os Alpha Release 0.0.1 (a9ff2c4)`.
 The part in brackets is the Git commit. To look it up, add it to
-`https://github.com/pingdotgg/t3os/commit/`.
+`https://github.com/EinarElen/t3os/commit/`.
 
 ```sh
 ssh t3os cat /var/lib/t3os/history.jsonl

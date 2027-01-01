@@ -95,4 +95,5 @@ part pv.01 --size=1 --grow --ondisk=$target
 volgroup t3os pv.01
 logvol / --fstype=xfs --vgname=t3os --name=root --size=$root_mb
 EOF
+describe "$target" >/run/t3os/disk || true
 draw step 2

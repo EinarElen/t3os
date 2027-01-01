@@ -95,7 +95,16 @@ until [[ $(box 'systemctl show -p ConditionResult --value t3os-firstboot; test -
   [[ -z $now || $now == "$last" ]] || echo "$((SECONDS / 60)) min: $now"
   last=${now:-$last}
   ((SECONDS < deadline)) || fail "not ready after 90 minutes. Last status: $last"
-  [[ -n $last ]] || tail -c 500 "$work/serial.log"
+  if [[ -z $last ]]; then
+    tail -c 1200 "$work/serial.log"
+    if ((SECONDS > deadline - 4800)) || grep -qE 'Booting .Test this media|Installation aborted|KickstartError|Entering emergency mode' "$work/serial.log"; then
+      tail -150 "$work/serial.log"
+      fail "the installer did not reach SSH"
+    fi
+  elif [[ $last == *"failed, retrying"* ]]; then
+    box 'sudo tail -20 /var/lib/t3os/*.log' || true
+    fail "$last"
+  fi
   sleep 15
 done
 echo "== clocks"

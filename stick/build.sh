@@ -18,8 +18,8 @@
 #                                 none, the console login is locked; SSH and
 #                                 passwordless sudo still work.
 #   T3CODE_CHANNEL                stable (default), nightly, or preview
-#   T3OS_INSTALL_PING             0: the box does not count itself after the install
-#                                 (docs/security.md). DO_NOT_TRACK=1 does the same.
+#   T3OS_INSTALL_PING             1: opt into counting this install upstream
+#                                 (docs/security.md). DO_NOT_TRACK=1 always disables it.
 #   WIFI_SSID, WIFI_PASS_FILE     Wi-Fi. WIFI_PASS also works, but keep
 #                                 secrets out of command lines.
 #   TS_AUTHKEY_FILE, TS_TAGS      Tailscale: an auth key (tskey-auth-...) or an
@@ -107,12 +107,12 @@ download() {
 fetch_iso() {
   # Name every missing tool now, not after a 3 GB download.
   local tool missing=
-  for tool in curl python3 ssh-keygen xorriso; do
+  for tool in curl python3 ssh-keygen xorriso mcopy mtype; do
     command -v "$tool" >/dev/null || missing+=" $tool"
   done
   [[ -z $missing ]] || fail "install these first:$missing
-  macOS: brew install xorriso        Debian, Ubuntu, WSL: sudo apt install curl xorriso
-  Fedora: sudo dnf install xorriso   Arch: sudo pacman -S libisoburn"
+  macOS: brew install xorriso mtools        Debian, Ubuntu, WSL: sudo apt install curl xorriso mtools
+  Fedora: sudo dnf install xorriso mtools   Arch: sudo pacman -S libisoburn mtools"
   mkdir -p "$cache"
   if [[ -s $base ]] && echo "$iso_sha256  $base" | check_sha 256 2>/dev/null; then return; fi
   [[ -z ${BASE_ISO:-} ]] || fail "BASE_ISO must match the Fedora Server DVD checksum"
@@ -129,7 +129,7 @@ allowed = {
     "GITHUB_USER", "SSH_KEYS_FILE", "T3OS_USER", "T3OS_NAME", "T3OS_HOSTNAME",
     "T3OS_HOSTNAME_PREFIX", "T3OS_TIMEZONE", "T3OS_PASSWORD_HASH", "T3CODE_CHANNEL",
     "WIFI_SSID", "WIFI_PASS_FILE", "WIFI_PASS", "TS_AUTHKEY_FILE", "TS_AUTHKEY",
-    "TS_TAGS", "T3OS_HOME", "EXTRA_CMDLINE", "T3OS_INSTALL_PING", "DO_NOT_TRACK", "T3OS_LAYER",
+    "TS_TAGS", "T3OS_HOME", "EXTRA_CMDLINE", "T3OS_INSTALL_PING", "DO_NOT_TRACK",
 }
 # Two ways to give the same setting: one in the environment also wins over the other in the file.
 pairs = [("SSH_KEYS_FILE", "GITHUB_USER"), ("T3OS_HOSTNAME", "T3OS_HOSTNAME_PREFIX"),
@@ -148,7 +148,7 @@ with open(sys.argv[1]) as f:
             sys.exit(f"build: expected a supported KEY=value on config line {line_no}")
         if key in os.environ or os.environ.get(other.get(key, "")):
             continue
-        if value and (key.endswith("_FILE") or key == "T3OS_HOME" or key == "T3OS_LAYER" and value != "none"):
+        if value and (key.endswith("_FILE") or key == "T3OS_HOME"):
             if value.startswith(("~/", "$HOME/", "${HOME}/")):
                 value = os.environ["HOME"] + "/" + value.split("/", 1)[1]
             if not os.path.isabs(value):
@@ -208,8 +208,7 @@ if [[ -r $tz/zone.tab && -r $tz/tzdata.zi ]]; then
   zone=$known
 fi
 [[ -z ${WIFI_PASS_FILE:-} ]] || WIFI_PASS=$(cat "$WIFI_PASS_FILE")
-# The rule of netplan. With any other password, it refuses all network settings on the PC,
-# also those for Ethernet.
+# WPA personal accepts an 8–63 byte password or a 64-digit hexadecimal key.
 if [[ -n ${WIFI_SSID:-} && -n ${WIFI_PASS:-} && ! $WIFI_PASS =~ ^[0-9A-Fa-f]{64}$ ]]; then
   bytes=$(printf %s "$WIFI_PASS" | wc -c)
   ((bytes >= 8 && bytes <= 63)) || fail "the Wi-Fi password must have 8 to 63 characters"
@@ -298,8 +297,7 @@ names = dict.fromkeys([ssid, ssid.replace("'", "’"), ssid.replace("’", "'")]
 # make the PC refuse all of its Wi-Fi settings.
 names = [name for name in names if len(name.encode()) <= 32] or sys.exit("build: WIFI_SSID is longer than 32 bytes")
 
-# Netplan rejects JSON surrogate pairs. Keep UTF-8 except where YAML rejects a
-# character or reads it as a space. t3os feedback also reads these strings as JSON.
+# Keep the JSON strings compatible with feedback redaction and t3os-wifi.
 escapes = {n: f"\\u{n:04x}" for n in (*range(0x7f, 0xa0), 0xfffe, 0xffff)}
 
 def quote(value):
@@ -342,6 +340,8 @@ umask 077
 xorriso -indev "$base" -outdev "$out.part" \
   "${maps[@]}" \
   -boot_image any replay || { rm -f "$out.part"; fail "could not write the ISO. See the error above"; }
+# Fedora UEFI boots from a separate FAT partition. Replay keeps its original menu.
+python3 "$here/efi.py" "$out.part" "$stage/grub.cfg" || { rm -f "$out.part"; fail "could not set the EFI menu"; }
 mv "$out.part" "$out"
 
 # What leaves this computer. The rest, such as the Codex login, is in the plan of

@@ -2,13 +2,13 @@
 # Draws the installer's screen, so nobody has to read its log. It has its own virtual
 # terminal. The log stays on the first one (Alt+F1).
 #
-#   screen.sh step N                        1 disks, 2 Ubuntu, 3 t3os, 4 restart
+#   screen.sh step N                        1 disks, 2 Fedora, 3 t3os, 4 restart
 #   screen.sh stop CODE TITLE TEXT [DO]...  yellow: nothing broke, the user has to act
-#   screen.sh failed                        red: the error-commands of autoinstall.yaml
+#   screen.sh failed                        red: Kickstart %onerror
 #   screen.sh detail                        prints what step 2 does right now
 #
 # A code never changes its meaning. People send a photo of it to their agent.
-# TERMINAL, STATE, LOG, MOUNTS and CASPER are for tests.
+# TERMINAL, STATE, and LOG are for tests.
 set -u
 here=$(dirname "$0")
 tty=${TERMINAL:-/dev/tty8}
@@ -57,19 +57,9 @@ callout() { # <bar color> <code> <title> <text> [<what to do>]...
       "${gray}Code $code. The log is on Alt+F1, and Alt+F8 comes back here.$off"
   } | show
 }
-# Ubuntu's installer says nothing during its long copy, so look at what it does. It unpacks
-# these files with one rsync. Their full size is not written anywhere. It is about twice as
-# much, measured with 0.0.2.
 detail() {
-  if grep -q ' /target ' "${MOUNTS:-/proc/mounts}" && pgrep -x rsync >/dev/null; then
-    : >"$run/copied"
-    layers=${CASPER:-/run/install/repo/casper}/ubuntu-server-minimal
-    ls -ln "$layers.squashfs" "$layers.ubuntu-server.squashfs" "$layers.ubuntu-server.t3os.squashfs" 2>/dev/null |
-      awk -v kib="$(df -Pk /target | awk 'NR == 2 { print $3 }')" '{ all += $5 * 2 }
-        END { now = kib * 1024; if (all < now) all = now
-          printf "Copying files: %.1f of about %.1f GB\n", now / 1e9, all / 1e9 }'
-  elif [ -e "$run/copied" ]; then
-    echo "Setting up the kernel and boot loader"
+  if [ -e /tmp/packaging.log ]; then
+    echo "Installing Fedora packages"
   else
     echo "Preparing the disk"
   fi
@@ -82,7 +72,7 @@ step)
   i=0
   {
     [ "$2" = 4 ] && bar "$pink_bar" "INSTALLED. IT RESTARTS NOW" || bar "$pink_bar" "INSTALLING"
-    for name in "Check the disks" "Install Ubuntu${disk:+ on $disk}" "Add t3os" "Restart"; do
+    for name in "Check the disks" "Install Fedora${disk:+ on $disk}" "Add t3os" "Restart"; do
       i=$((i + 1))
       # A line of more than 80 columns moves the line for `detail`.
       [ ${#name} -le 70 ] || name="$(printf '%.67s' "$name")..."
@@ -126,26 +116,21 @@ stop)
 failed)
   [ ! -e "$run/stopped" ] || exit 0
   # The last line that says what is wrong, from our scripts and from the installer.
-  # An error in the installer itself is only in its events: "subiquity/Install/install: <error>".
-  # Indented events are the steps inside, and most of them only say what they do.
-  # shellcheck disable=SC2046 # one -t for each part of the installer
-  reason=$({ [ -n "${LOG:-}" ] && cat "$LOG" || journalctl -b -o cat $(journalctl -b -F SYSLOG_IDENTIFIER |
-    sed -nE 's/^((subiquity_echo|subiquity_event|subiquity_log|curtin_log)\..*)/-t \1/p'); } 2>/dev/null |
-    sed -E '/^ +subiquity\//d; s|^subiquity/[^ ]*||' |
+  reason=$({ [ -n "${LOG:-}" ] && cat "$LOG" || cat /tmp/anaconda.log /tmp/program.log /tmp/packaging.log; } 2>/dev/null |
     grep -vE "^ *(\+|start:|finish:|running |raise |Command: |Exit code|Reason: |Stdout: |mdadm: |An error occurred)" |
     grep -vE "returned non-zero|Command execution failure|Unexpected error while running|Stderr: *('')?$|^ *Traceback|before retry|dmesg\(1\)" |
     grep -iE 'error|fail|cannot|can.t|unable|not |no such|no space|denied|missing|invalid' | tail -n 1 |
     sed -E 's/^ *(Stderr: *)?//' | tr -d '\033' | cut -c1-300)
   case $at in
   1) code=CHECK-FAILED part="while it checked the disks" ;;
-  2) code=UBUNTU-FAILED part="while it installed Ubuntu" ;;
+  2) code=FEDORA-FAILED part="while it installed Fedora" ;;
   *) code=T3OS-FAILED part="while it added t3os" ;;
   esac
   callout "$red_bar" "$code" "THE INSTALL FAILED" "The installer broke $part. The last error was:
 
 ${reason:-No error text. The log has the details.}" \
     "Press Ctrl+Alt+Del to restart, and try once more." \
-    "Does it stop here again? Give a photo of this screen to your agent, or open an issue: github.com/pingdotgg/t3os/issues"
+    "Does it stop here again? Give a photo of this screen to your agent, and check the Anaconda logs"
   ;;
 *)
   echo "usage: screen.sh step N | stop CODE TITLE TEXT [DO]... | failed" >&2

@@ -13,12 +13,12 @@ from pathlib import Path
 
 STICK = Path(__file__).resolve().parents[1] / "stick"
 GUARD = (STICK / "early.sh").read_text().replace("/proc/cmdline", "/dev/stdin") \
-    .replace("/autoinstall.yaml", '"$answers"').replace("/sys/block", "$sys").replace("/sys/dev/block", "$sys/dev/block") \
-    .replace("sh /cdrom/t3os/screen.sh", ":").replace("/run/t3os/disk", "$sys/disk")
+    .replace("/tmp/t3os-storage.ks", '"$answers"').replace("/sys/block", "$sys").replace("/sys/dev/block", "$sys/dev/block") \
+    .replace("sh /run/install/repo/t3os/screen.sh", ":").replace("/run/t3os/disk", "$sys/disk")
 # $full is the disk with data, and $layout says what is on it.
 PROBES = r"""
 udevadm() { :; }
-findmnt() { [ "$2 $3" = "MAJ:MIN /cdrom" ] && echo "  $boot"; }
+findmnt() { [ "$2 $3" = "MAJ:MIN /run/install/repo" ] && echo "  $boot"; }
 lsblk() {
     case "$1 $2" in
         "-dno SIZE,MODEL") echo "  1T Disk" ;;
@@ -49,7 +49,7 @@ class DiskGuardTests(unittest.TestCase):
         """The disk that early.sh gives to the installer, or its message when it stops."""
         with tempfile.TemporaryDirectory() as tmp:
             config = Path(tmp, "autoinstall.yaml")
-            shutil.copy(STICK / "autoinstall.yaml", config)
+            config.touch()
             card = Path(tmp, "mmcblk1/device")
             card.mkdir(parents=True)
             (card / "type").write_text("SD\n")
@@ -66,14 +66,16 @@ class DiskGuardTests(unittest.TestCase):
                 ["sh", "-c", PROBES + GUARD], input=f"autoinstall {flag} ---\n", text=True, capture_output=True,
                 env={"disks": "\n".join((stick, *disks)), "full": full, "layout": layout, "boot": boot,
                      "answers": str(config), "sys": tmp, "room": room, "PATH": os.environ["PATH"]})
-            before, after = (path.read_text() for path in (STICK / "autoinstall.yaml", config))
+            before, after = "", config.read_text()
             if result.returncode:
                 self.assertEqual(after, before, "stopped, but the installer has a disk")
                 return result.stderr
             disk = result.stdout.split("installing on /dev/")[1].split()[0]
-            self.assertEqual(after.replace("nvram: false", "nvram: true"), before.replace("@DISK@", f"/dev/{disk}"))
-            self.assertEqual("update_nvram: false" in after, Path(tmp, "read-only").exists())
-            return disk + " without a boot entry" * ("update_nvram: true" not in after)
+            self.assertIn(f"ignoredisk --only-use={disk}\n", after)
+            self.assertIn(f"clearpart --all --initlabel --drives={disk}\n", after)
+            self.assertIn(f"--ondisk={disk}\n", after)
+            self.assertEqual("--leavebootorder" in after, Path(tmp, "read-only").exists())
+            return disk + " without a boot entry" * ("--leavebootorder" in after)
 
     def test_a_full_firmware_does_not_stop_the_install_after_the_erase(self):
         for room in ("262044 196328", "262044 4096", "0 0"):  # the last one does not say what is free
@@ -158,80 +160,25 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(sorted(order, key=text.index), order)
 
     def test_a_failure_shows_the_error_and_not_the_noise_around_it(self):
-        log = """+ cp /cdrom/pool/a.deb /target
-cp: cannot stat '/cdrom/pool/a.deb': No such file or directory
+        log = """+ cp /run/install/repo/pool/a.deb /target
+cp: cannot stat '/run/install/repo/pool/a.deb': No such file or directory
 curtin.util.ProcessExecutionError: Unexpected error while running command.
 Exit code: 1
 Stderr: ''
 finish: subiquity/Late/run: Command returned non-zero exit status 1.
-  running sh /cdrom/t3os/screen.sh failed
+  running sh /run/install/repo/t3os/screen.sh failed
 """
         early, ubuntu, t3os = (self.draw(("step", at), ("failed",), log=log) for at in "123")
-        for text, code in ((early, "CHECK-FAILED"), (ubuntu, "UBUNTU-FAILED"), (t3os, "T3OS-FAILED")):
+        for text, code in ((early, "CHECK-FAILED"), (ubuntu, "FEDORA-FAILED"), (t3os, "T3OS-FAILED")):
             self.assertIn(f"Code {code}.", text)
-            self.assertIn("last error was:\n\n  cp: cannot stat '/cdrom/pool/a.deb': No such file", re.sub(r" +\n", "\n", text))
+            self.assertIn("last error was:\n\n  cp: cannot stat '/run/install/repo/pool/a.deb': No such file", re.sub(r" +\n", "\n", text))
         self.assertIn("Nothing was erased.", early)
         for text in (ubuntu, t3os):  # never promise this after the install began
             self.assertNotIn("Nothing was erased", text)
             self.assertIn("Treat its old data as gone.", " ".join(text.split()))
 
-    def test_a_failure_shows_an_error_that_is_only_in_the_events(self):
-        events = """subiquity/Install/install:
- subiquity/Install/install/curtin_install: installing missing packages
-{}
-subiquity/Error/run:
- subiquity/Error/run/command_0: sh /cdrom/t3os/screen.sh failed
-"""
-        with tempfile.TemporaryDirectory() as tmp:
-            journalctl = Path(tmp, "journalctl")  # -F lists the tags, and -t picks one
-            journalctl.write_text("""#!/bin/sh
-case "$*" in
-*-F*) printf '%s\\n' subiquity_echo.7 subiquity_event.7 kernel ;;
-*) for tag; do [ ! -e "$JOURNAL/$tag" ] || cat "$JOURNAL/$tag"; done ;;
-esac
-""")
-            journalctl.chmod(0o755)
-            env = {"LOG": "", "JOURNAL": tmp, "PATH": f"{tmp}:{os.environ['PATH']}"}
-            Path(tmp, "subiquity_echo.7").write_text("policy-rc.d returned 101, not running 'restart ssh.socket'\n"
-                                                   "install: No such file or directory\n  running sh /cdrom/t3os/screen.sh failed\n")
-            for event, shown in (
-                ("subiquity/Install/install: Failed to use fsimage: 'a.squashfs'", "Failed to use fsimage: 'a.squashfs'"),
-                # Our script says more than the event about it.
-                ("subiquity/Install/install: Command execution failure: ['late.sh']", "install: No such file or directory"),
-                # A command of the installer. The last line of mount does not say what is wrong.
-                ("subiquity/Install/install: Unexpected error while running command.\nCommand: ['mount', 'a.squashfs']\n"
-                 "Exit code: 32\nStderr: mount: /tmp/a: bad superblock on /dev/loop7, or other error.\n"
-                 "       dmesg(1) may have more information after failed mount system call.\n        ",
-                 "mount: /tmp/a: bad superblock on /dev/loop7, or other error."),
-            ):
-                with self.subTest(event=event):
-                    Path(tmp, "subiquity_event.7").write_text(events.format(event))
-                    text = self.draw(("step", "2"), ("failed",), **env)
-                    self.assertIn(f"last error was:\n\n  {shown}\n", re.sub(r" +\n", "\n", text))
-
     def test_a_failure_keeps_the_screen_of_a_stop(self):
         self.assertIn("NO DISK", self.draw(("step", "1"), ("stop", "NO-DISK", "NO DISK", "None."), ("failed",)))
-
-    def test_the_ubuntu_step_says_what_it_does(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            tmp = Path(tmp)
-            for name, size in (("", 1200), (".ubuntu-server", 160), (".ubuntu-server.installer", 900)):
-                with open(tmp / f"ubuntu-server-minimal{name}.squashfs", "wb") as file:
-                    file.truncate(size * 10**6)
-            env = {"PATH": f"{tmp}:{os.environ['PATH']}", "STATE": str(tmp), "CASPER": str(tmp), "MOUNTS": str(tmp / "mounts")}
-
-            def detail(mounts, rsync, used=0):
-                (tmp / "mounts").write_text(mounts)
-                for name, script in (("pgrep", f"exit {0 if rsync else 1}"), ("df", f"echo; echo /dev/x 9 {used * 10**6 // 1024} 9 1% /target")):
-                    (tmp / name).write_text(f"#!/bin/sh\n{script}\n")
-                    (tmp / name).chmod(0o755)
-                return subprocess.run(["sh", str(STICK / "screen.sh"), "detail"], env=env, check=True, capture_output=True, text=True).stdout
-            target = "/dev/mapper/a /target ext4 rw 0 0\n"
-            before = detail("", False)
-            self.assertEqual(detail(target, False), before)
-            self.assertIn("1.7 of about 2.7 GB", detail(target, True, 1700))  # not the files of the installer itself
-            self.assertIn("5.0 of about 5.0 GB", detail(target, True, 5000))
-            self.assertNotEqual(detail(target, False), before)
 
     def test_every_line_fits_on_a_screen_of_80_columns(self):
         long = "word " * 60
@@ -243,7 +190,7 @@ esac
             for step in "234":
                 text = self.draw(("step", step), disk=f"/dev/nvme0n1 (931.5G {model})")
                 self.assertLessEqual(max(map(len, text.splitlines())), 80)
-                self.assertIn("Install Ubuntu on /dev/nvme0n1 (931.5G ", text)
+                self.assertIn("Install Fedora on /dev/nvme0n1 (931.5G ", text)
         self.assertIn("1TB with He...\n", self.draw(("step", "2"), disk="/dev/nvme0n1 (931.5G Example NVMe SSD 1TB with Heat Sink)"))
 
 
@@ -257,7 +204,9 @@ class StageTests(unittest.TestCase):
             for name in ("bin", "docs", "README.md", "UPDATING.md"):
                 (tmp / name).symlink_to(STICK.parent / name)
             (tmp / "id.pub").write_text("ssh-ed25519 AAAA test\n")
-            # The first download comes after staging. Stop the build there.
+            build = stick / "build.sh"
+            build.write_text(build.read_text().replace("\nfetch_iso\n", "\n"))
+            (tmp / "VERSION").touch()
             bin_dir.mkdir()
             (bin_dir / "curl").write_text("#!/bin/sh\nexit 1\n")
             (bin_dir / "curl").chmod(0o755)
@@ -266,7 +215,7 @@ class StageTests(unittest.TestCase):
             subprocess.run(["bash", "-c", 'umask 077; chmod -R go= "$1/root"; exec "$1/build.sh"', "stage", stick],
                            env=env, capture_output=True)
             stage = stick / ".cache/stage/t3os"
-            self.assertTrue((stage / "debs").is_dir(), "the build stopped before the downloads")
+            self.assertTrue((stage.parent / "ks.cfg").is_file())
             mode = lambda path: path.stat().st_mode & 0o777
             guide = stage / "root/usr/local/share/t3os/guide"
             for path in [stage / "root", *(stage / "root").rglob("*")]:
@@ -473,26 +422,10 @@ echo "failed: ${failed[*]-}"
             self.assertEqual([Path(p).name for p in r.stdout.split()], ["gohi", "rshi"])
 
     @unittest.skipUnless(shutil.which("flock"), "needs flock")
-    def test_two_steps_never_use_apt_at_the_same_time(self):
+    def test_native_fedora_dependencies(self):
         text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
-        steps = "one_apt() {" + text.split("\none_apt() {", 1)[1].split("\n# A power cut during", 1)[0]
-        script = "set -Eeuo pipefail\n" + steps.replace("/run/t3os-firstboot", "$PWD") \
-            .replace("/usr/local/sbin/t3os-desktop-setup", "setup") + r"""
-use_apt() { echo "$1 starts" >>apt; sleep 0.3; echo "$1 ends" >>apt; }
-setup() { use_apt desktop; false; echo "after the error"; }
-as_user() { case $1 in *install-deps*) use_apt playwright ;; esac; }
-desktop & one=$!
-tools & two=$!
-wait $two
-! wait $one
-"""
-        with tempfile.TemporaryDirectory() as tmp:
-            result = subprocess.run(["bash", "-c", script], cwd=tmp, text=True, capture_output=True, timeout=30)
-            self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertNotIn("failed", result.stdout)
-            turns = Path(tmp, "apt").read_text().splitlines()
-        self.assertCountEqual(turns, ["desktop starts", "desktop ends", "playwright starts", "playwright ends"])
-        self.assertEqual(turns[0].split()[0], turns[1].split()[0])
+        self.assertIn('dnf -y install "${base_packages[@]}"', text)
+        self.assertNotRegex(text, "apt-get|dpkg|install-deps|update-grub")
 
     def test_failed_steps_are_tried_again_for_10_minutes(self):
         text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()

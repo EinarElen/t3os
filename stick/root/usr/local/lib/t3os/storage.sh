@@ -1,8 +1,5 @@
 #!/bin/bash
 # Sourced by t3os-firstboot. Only allocate from the volume group that holds /.
-# Leave other disks alone, even when the user chose ERASE. Another disk can have an
-# ubuntu-vg of its own, from an older Ubuntu or t3os. The installer then calls the
-# new group ubuntu-vg-1.
 vg_gib() {
   vgs --noheadings --nosuffix --units b -o "$1" "$vg" | awk '{print int($1 / 1073741824)}'
 }

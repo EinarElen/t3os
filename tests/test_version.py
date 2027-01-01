@@ -50,6 +50,9 @@ class StampTests(unittest.TestCase):
         self.clone = self.tmp / "clone"
         shutil.copytree(ROOT, self.clone, ignore=shutil.ignore_patterns(".git", ".cache", "__pycache__"))
         # These tests also run from an unpacked tarball, where the commit is filled in.
+        (self.clone / "stick/efi.py").write_text("")
+        build = self.clone / "stick/build.sh"
+        build.write_text(build.read_text().replace("\nfetch_iso\n", "\n"))
         version = self.clone / "VERSION"
         version.write_text(re.sub("(?m)^commit=.*", "commit=$Format:%H$", version.read_text()))
         self.git("init", "-q", "-b", "main")
@@ -63,10 +66,7 @@ class StampTests(unittest.TestCase):
 
     def unpack(self):
         """The release tarball, unpacked."""
-        layer = self.clone / "stick/.cache/t3os-packages.squashfs"
-        layer.parent.mkdir(exist_ok=True)
-        layer.write_bytes(DEB)  # what the curl above downloads, so build.sh accepts it
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
+        self.git("update-ref", "refs/remotes/origin/fedora", "HEAD")
         subprocess.run([self.clone / "bin/publish"], env=self.env, check=True, capture_output=True)
         subprocess.run(["tar", "-xzf", self.clone / "stick/.cache/t3os.tar.gz", "-C", self.tmp], check=True)
         return self.tmp / "t3os"
@@ -96,8 +96,8 @@ class StampTests(unittest.TestCase):
     def test_either_variable_turns_the_install_ping_off(self):
         config = self.tmp / "build.env"
         self.env["T3OS_CONFIG"] = str(config)
-        for env, line, ping in (({}, "", 1), ({"T3OS_INSTALL_PING": "0"}, "", 0), ({"DO_NOT_TRACK": "1"}, "", 0),
-                                ({"DO_NOT_TRACK": "true"}, "", 0), ({"DO_NOT_TRACK": "0"}, "", 1),
+        for env, line, ping in (({}, "", 0), ({"T3OS_INSTALL_PING": "1"}, "", 1), ({"T3OS_INSTALL_PING": "0"}, "", 0), ({"DO_NOT_TRACK": "1"}, "", 0),
+                                ({"DO_NOT_TRACK": "true"}, "", 0), ({"DO_NOT_TRACK": "0"}, "", 0),
                                 ({"T3OS_INSTALL_PING": "1", "DO_NOT_TRACK": "1"}, "", 0),
                                 ({}, "T3OS_INSTALL_PING=0", 0), ({}, "DO_NOT_TRACK=1", 0)):
             with self.subTest(env=env, line=line):
@@ -150,21 +150,6 @@ class StampTests(unittest.TestCase):
         self.assertFalse(self.build(self.clone)[0]["modified"])
         self.assertEqual(list((self.clone / "stick/.cache/stage/t3os/root").rglob(".DS_Store")), [])
 
-    def test_a_release_names_the_hash_of_its_layer(self):
-        tree = self.unpack()
-        text = (tree / "stick/layer.sha256").read_text()
-        self.assertEqual(text, f"{hashlib.sha256(DEB).hexdigest()}  t3os-packages.squashfs\n")
-        # Newer than VERSION means edited.
-        self.assertEqual((tree / "stick/layer.sha256").stat().st_mtime, (tree / "VERSION").stat().st_mtime)
-        self.assertFalse(self.build(tree)[0]["modified"])
-
-    def test_a_missing_layer_stops_the_release(self):
-        self.git("update-ref", "refs/remotes/origin/main", "HEAD")
-        result = subprocess.run([self.clone / "bin/publish"], env=self.env, capture_output=True, text=True)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("stick/layer.sh", result.stderr)
-        self.assertFalse((self.clone / "stick/.cache/t3os.tar.gz").exists())
-
     def test_no_commit_stops_the_build(self):
         shutil.rmtree(self.clone / ".git")
         for parent in (None, "a repo around it, such as dotfiles"):
@@ -178,7 +163,7 @@ class StampTests(unittest.TestCase):
     def test_a_release_needs_a_pushed_commit(self):
         result = subprocess.run([self.clone / "bin/publish"], env=self.env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("not on origin/main", result.stderr)
+        self.assertIn("not on origin/fedora", result.stderr)
 
 
 class TextTests(unittest.TestCase):

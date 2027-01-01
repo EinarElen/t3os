@@ -100,7 +100,7 @@ is never copied. The plan lists what leaves this computer before you say "go", a
 
 ## What t3os sends
 
-- **One ping after the install.** When first boot is done, the PC tells
+- **Optional install ping.** Off by default. Set `T3OS_INSTALL_PING=1` to opt in. When first boot is done, the PC tells
   `ingest.t3.codes`, the server that T3 Code uses, that an install finished. We want to
   know roughly how many there are. This is the whole message:
 
@@ -131,14 +131,14 @@ is never copied. The plan lists what leaves this computer before you say "go", a
   asks `www.google.com` for the time, or `www.cloudflare.com` if that does not work. These
   servers see the IP address of your network too. A new `t3os feedback` draft also runs the
   doctor, so these requests happen before your yes. They contain nothing from the report.
-- **Background checks.** The PC sets its clock with the time servers of Ubuntu and
+- **Background checks.** The PC sets its clock with the time servers of Fedora and
   Cloudflare. Each hour it updates Claude Code and Codex. Every 2 minutes it pings your
   router. If that fails, it pings `1.1.1.1`, and if that fails too, it tries
   `pkgs.tailscale.com`. First boot also asks `pkgs.tailscale.com` if there is internet, or
-  `archive.ubuntu.com` if that does not work. It asks `pkgs.tailscale.com` for the time too,
+  `fedoraproject.org` if that does not work. It asks `pkgs.tailscale.com` for the time too,
   or `www.cloudflare.com` if that does not work. The servers see the IP address of your
   network too. Package updates and installers are under
-  [What t3os changes in Ubuntu](#what-t3os-changes-in-ubuntu).
+  [What t3os changes in Fedora](#what-t3os-changes-in-fedora).
 
 T3 Code, Claude Code, Codex and Chrome have their own rules.
 
@@ -157,34 +157,13 @@ T3 Code, Claude Code, Codex and Chrome have their own rules.
 7. If you set `T3OS_PASSWORD_HASH`, change that password everywhere you use it. On a PC that
    you still have, run `ssh -t t3os 'sudo passwd $USER'`.
 
-## What t3os changes in Ubuntu
+## What t3os changes in Fedora
 
-- It allows unprivileged user namespaces, which Ubuntu blocks. Browsers need them
-  for their own sandbox.
-- It takes the Linux kernel from the next Ubuntu release. Canonical signs it, so
-  Secure Boot can stay on.
-- It adds the package sources of Tailscale, GitHub CLI and Google Chrome, and
-  installs their updates each day.
-- The packages of Ubuntu, GitHub CLI and Tailscale come already installed, in one file of
-  the release, `t3os-packages.squashfs`. The Release workflow on GitHub builds it from
-  their package sources, and `t3os-packages.txt` in the release lists what is inside.
-  `stick/build.sh` accepts the file only if it has the hash in `stick/layer.sha256`. To
-  check that it is the file of the release:
-
-  ```sh
-  gh release verify-asset "v$(sed -n 's/^version=//p' ~/t3os/VERSION)" \
-    ~/t3os/stick/.cache/t3os-packages.squashfs --repo pingdotgg/t3os
-  ```
-
-  If you do not want it, set `T3OS_LAYER=none` when you make the stick. The PC then
-  downloads the packages itself.
-- It turns off sleep, runs the processor at full speed, restarts after a kernel
-  crash, prefers IPv4, and removes snap. On a laptop it stops charging at 80%.
-- First boot runs the installers of Claude Code, Codex, T3 Code and some dev
-  tools from their own websites. t3os does not check what is in them.
-
-t3os collects no usage data. It only [counts installs](#what-t3os-sends). Ubuntu and the
-tools on it have their own rules, for example [T3 Code](https://github.com/pingdotgg/t3code/blob/main/docs/user/telemetry.md).
+Fedora supplies the signed kernel and RPM updates. SELinux remains enforcing.
+The t3os nftables service replaces firewalld. NetworkManager profiles with Wi-Fi
+passwords are readable only by root. The installer configures SSH public-key access
+and passwordless sudo for the chosen login. First boot downloads external tools,
+including Tailscale and Google Chrome, and runs installers for the agent tools.
 
 ## Report a security problem
 

@@ -6,14 +6,13 @@ This page is the reference for people who want to know or change how it works.
 
 ## How it works
 
-1. `build.sh` downloads the Ubuntu 26.04 Server ISO and the
-   [package layer](#package-layer) and checks them. It adds your settings and the files
+1. `build.sh` downloads and verifies the Fedora Server 45 DVD. It adds your settings and the files
    in `root/`. The result is `.cache/t3os-<version>-<commit>.iso`.
 2. `flash.sh` writes the ISO to a USB drive and compares every byte.
 3. The PC starts from the drive. `early.sh` picks the disk. It stops the install if an
    internal disk has partitions or a file system. Only the menu entry with ERASE skips
    this check, and it stops when there is more than one internal disk.
-4. Ubuntu's own installer runs without network, with `autoinstall.yaml`. Then
+4. Anaconda runs offline using `ks.cfg`. Then
    `late.sh` copies `root/` into the new system.
 5. At the first start, `t3os-firstboot` sets up storage, the name, Tailscale,
    packages, agents, dev tools and the agent screens. It restarts the PC once.
@@ -24,7 +23,7 @@ This page is the reference for people who want to know or change how it works.
 - Use a spare PC. Back up its data and disconnect other drives. The installer
   picks the largest internal SSD of 60 GB or more, or else the largest internal disk.
   It needs 30 GB. It never picks a USB drive or an SD card.
-- Ubuntu can update storage metadata while it starts, even when the installer
+- Anaconda can update storage metadata while it starts, even when the installer
   refuses to continue. Disconnect a disk that must not change at all.
 - Keep the USB drive, the ISO and `.cache` private. They hold the SSH host key of
   the PC, and the Wi-Fi password, Tailscale key and console password hash if you give
@@ -35,10 +34,10 @@ This page is the reference for people who want to know or change how it works.
 
 Put one `KEY=value` per line in the file named by `T3OS_CONFIG`. Quote values
 with spaces or `#`. In this file, the builder accepts absolute paths and expands
-`~/` and `$HOME/` even inside quotes, so `T3OS_LAYER="~/my layer"` works.
+`~/` and `$HOME/` even inside quotes, so `SSH_KEYS_FILE="~/my key.pub"` works.
 
 Environment variables override the file. Bash leaves a quoted `~` unchanged,
-so run `T3OS_LAYER="$HOME/my layer" stick/build.sh` to use the same path.
+so run `SSH_KEYS_FILE="$HOME/my key.pub" stick/build.sh` to use the same path.
 
 Only `build.sh` reads the file. `find.sh`, `wait.sh`, `desktop.sh` and `secret.sh` also
 use `T3OS_HOME`, but only from the environment. To change it, run
@@ -59,9 +58,8 @@ and do not follow `T3OS_HOME`.
 | `T3CODE_CHANNEL` | `stable` or `nightly`. You cannot go back from nightly until stable has caught up | `stable` |
 | `WIFI_SSID`, `WIFI_PASS_FILE` | Wi-Fi with a normal password (WPA personal) | Ethernet only |
 | `TS_AUTHKEY_FILE`, `TS_TAGS` | Tailscale auth key, or an OAuth client secret with its tags | Not joined |
-| `T3OS_INSTALL_PING` | `0` turns off the [anonymous ping](../docs/security.md#what-t3os-sends) after the install. `DO_NOT_TRACK=1` does too | `1` |
+| `T3OS_INSTALL_PING` | `0` turns off the [anonymous ping](../docs/security.md#what-t3os-sends) after the install. `DO_NOT_TRACK=1` does too | `0` |
 | `T3OS_HOME` | Folder for the SSH host key, `known_hosts`, `secrets/` and `vnc-password`. Export it, do not set it only in the file | `~/.config/t3os` |
-| `T3OS_LAYER` | A [package layer](#package-layer) that you built, or `none` | The one of the release |
 
 ## What it installs
 
@@ -73,38 +71,7 @@ and do not follow `T3OS_HOME`.
 - **Browsers:** Google Chrome, and Chromium for Playwright
 - **Remote access:** OpenSSH, Tailscale, TigerVNC
 
-It removes snap. Docker is not included. An agent can install it.
-
-## Package layer
-
-Most of the first start was downloading and installing packages. The package layer has
-them already installed, so the PC gets them from the USB drive.
-
-- Ubuntu's ISO holds the server as two layers of files, and its installer copies one on
-  top of the other. `build.sh` adds ours as the third.
-- A release has the layer as a file of about 1.2 GB. `layer.sha256` in the release has its
-  checksum. A wrong file stops the build.
-- The layer only saves time. First boot runs the same package steps with and without it,
-  and gets what is newer. A Git clone has no layer, and neither has a build that could
-  not download it. Then `build.sh` puts only the newer kernel on the ISO, and the PC
-  downloads the rest.
-- It has the packages from Ubuntu, the GitHub CLI and Tailscale. Chrome and the agents
-  come from their makers at the first start.
-- The package names are in `root/usr/local/lib/t3os/packages.sh`, for first boot and for
-  the layer.
-
-To build one, on Linux with `sudo` and `squashfs-tools`:
-
-```sh
-stick/layer.sh
-T3OS_LAYER=stick/.cache/t3os-packages.squashfs stick/build.sh
-```
-
-`layer.sh` also writes `t3os-packages.txt`, the list of the packages with their source
-packages. Each release has it too. `layer.sh` stops when the layer is too large for a
-GitHub release (2 GiB), or when Ubuntu's installer could not use it. The installer has no
-network and takes GRUB for UEFI from the ISO, so the packages in the layer must fit those
-older ones.
+First boot downloads RPMs using DNF and needs internet access.
 
 ## Storage
 
@@ -112,7 +79,7 @@ The installer uses one disk.
 
 | Mount | Contents | Size |
 |---|---|---|
-| `/` | Ubuntu and `/tmp` | Up to 100 GiB, ext4 |
+| `/` | Fedora and `/tmp` | Up to 100 GiB, XFS |
 | Swap | More room when memory is full | 32 GiB or the size of the RAM, whichever is larger, but at most an eighth of the disk. On a disk of 128 or 256 GB, the file `/swap.img` |
 | `/var/lib/t3` | `~/.t3/userdata` and `~/.t3/runtime` | A quarter of the rest, from 32 to 128 GiB, XFS |
 | `/home` | Projects, worktrees, caches and agent data | Everything else, XFS |
@@ -161,37 +128,29 @@ The screens are made for agents, who see them only in screenshots:
 
 - **1440x900.** Chrome and the main window of T3 Code fill the screen. If a command
   gives Chrome a size, Chrome keeps it (`/usr/local/bin/google-chrome`).
-- **The bar is at the bottom,** so a point in a full-size app is the same point on the
-  screen. It names the open windows. The active one has a pink line.
+- LXPanel provides a taskbar on each screen.
 - **Dark.** Apps and pages that follow the system start dark. The settings are
   `/etc/gtk-3.0/settings.ini`, `/etc/gtk-4.0/settings.ini` and `90_t3os.gschema.override`.
 - The look is in `/usr/local/share/themes/t3os` (Openbox) and `/etc/xdg/t3os`
-  (`tint2rc`, the menu and the terminal). `/usr/local/lib/t3os/panel` starts it.
+  (`LXPanel`, the menu and the terminal). `/usr/local/lib/t3os/panel` starts it.
   `stick/art/render.py` draws the picture from `stick/art/t3os.svg`.
 
-The bar uses IBM Plex Sans Condensed, and the t3os mark comes from Special Gothic
+The theme uses IBM Plex Sans Condensed, and the t3os mark comes from Special Gothic
 Expanded One. Both have the SIL Open Font License, which is next to the fonts in
 `/usr/local/share/fonts/t3os`. The t3os mark, the window buttons and the picture are
 our own.
 
 ## Kernel
 
-- The PC runs the newest kernel of the next Ubuntu release (Linux 7.3 from 26.10),
-  because newer PCs need its drivers. Canonical signs it, so Secure Boot works.
-- A pin limits that source to kernel packages. Security updates install by
-  themselves and start at the next restart.
-- At each start, `t3os-kernel-check` looks for a crash of the running kernel and
-  for a network card without a driver. It shows an error on the console, at SSH
-  login and in the doctor. It never changes the kernel.
-- Ubuntu's own Linux 7.0 is installed too. [Known catches](../README.md#known-catches)
-  says how to use it.
+Fedora supplies the kernel, modules and firmware. DNF installs security updates.
+Reboot to use an updated kernel. Check `/run/t3os-kernel-error` for driver and crash reports.
 
 ## Clock
 
 A PC with an empty battery can have a very wrong clock, and then downloads fail.
 First boot compares the clock with `https://pkgs.tailscale.com` and corrects it. It
 accepts an expired certificate, but still checks who signed it and for which host.
-After that, chrony keeps the time from the servers of Ubuntu and Cloudflare.
+After that, chrony keeps the time from the servers of Fedora and Cloudflare.
 
 On a restricted network, allow outbound UDP 123 (NTP) and TCP 4460 (NTS) to them.
 
@@ -244,9 +203,6 @@ empty disk. The hardware clock is 400 days wrong, and time servers are blocked.
 After first boot it checks the version, the kernels, the clocks, file permissions, services, the
 storage layout, KVM access and `bin/t3os-doctor`.
 
-A clone tests the installer without a package layer. To test one, set `T3OS_LAYER` to its
-file.
-
 It does not test Wi-Fi, a Tailscale join, real firmware or `desktop.sh`. The other
 tests need no VM: `python3 -m unittest discover tests`.
 
@@ -254,8 +210,8 @@ tests need no VM: `python3 -m unittest discover tests`.
 
 | File | Runs | Does |
 |---|---|---|
-| `build.sh` | your computer | Builds the ISO. `build.sh fetch` only downloads Ubuntu and the package layer |
-| `layer.sh` | Linux, for a release | Builds the [package layer](#package-layer) |
+| `build.sh` | your computer | Builds the ISO. `build.sh fetch` only downloads the Fedora DVD |
+
 | `secret.sh` | your computer, in a terminal | Asks for a password or key and saves it for the build |
 | `flash.sh` | your computer, in a terminal | Shows the USB drive, asks, then writes and checks it, with live progress in the terminal and `.cache/flash.status` |
 | `find.sh` | your computer | Finds your PCs by their SSH host key, on the tailnet and the local network |
@@ -263,12 +219,12 @@ tests need no VM: `python3 -m unittest discover tests`.
 | `desktop.sh` | your computer | Sets up the agent screens, VNC and the `desktop` MCP server. Later changes come with [an update](../UPDATING.md) |
 | `github.sh` | your computer | Gives the PC its own GitHub login, which you approve in the browser. Adds a GitHub SSH key, sets your Git name and optional signing. It needs `gh` |
 | `grub.cfg` | stick | The boot menu |
-| `autoinstall.yaml` | installer | Answers for Ubuntu's installer. `build.sh` fills in the user and time zone |
+| `ks.cfg` | installer | Answers for Anaconda. `build.sh` fills in the user and time zone |
 | `early.sh` | installer, start | Picks the disk. Stops when an internal disk is not empty |
 | `screen.sh` | installer | Draws the installer's screen: the steps, live copy progress, and one clear message with a code when it stops or breaks |
-| `late.sh` | installer, end | Copies `root/`, the settings and the SSH keys, and the kernel when there is no package layer. Sets up `sudo` and the network |
+| `late.sh` | installer, end | Copies `root/`, the settings and the SSH keys. Sets up `sudo` and the network |
 | `install-linux-user.sh` | first boot | Dev tools in the home folder |
-| `root/` | the PC | All files that t3os adds to Ubuntu |
+| `root/` | the PC | All files that t3os adds to Fedora |
 
 The main files in `root/`:
 
@@ -277,7 +233,7 @@ The main files in `root/`:
 | `usr/local/sbin/t3os-firstboot` | All steps of the first start. Each step leaves a stamp in `/var/lib/t3os`, so a retry skips finished steps. The dev tools install next to the agent screen and the agents. A blocked website does not stop the other steps |
 | `usr/local/lib/t3os/storage.sh` | Swap, T3 Code data and `/home` |
 | `usr/local/lib/t3os/clock.py` | Corrects a wrong clock |
-| `usr/local/lib/t3os/packages.sh` | The names of the packages, for first boot and `layer.sh` |
+| `usr/local/lib/t3os/packages.sh` | The names of the packages, for first boot |
 | `usr/local/lib/t3os/release` | Prints the version, such as `Alpha Release 0.0.1 (a9ff2c4)`, from the history |
 | `usr/local/bin/t3os` | [The command for agents](../docs/daily-use.md#the-t3os-command): facts, guidance, reports and the record of updates. The topics of `t3os guide` are in `docs/guide.txt` |
 | `usr/local/bin/t3os-space` | The daemon for agent screens |

@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 110
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
       - name: Prepare disposable KVM runner
@@ -15,7 +15,7 @@ jobs:
           test -e /dev/kvm
           sudo chmod 666 /dev/kvm
           sudo apt-get update -q
-          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso
+          sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso mtools
           df -h /
       - name: Install Fedora from a virtual USB drive
         env:

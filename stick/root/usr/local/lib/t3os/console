@@ -60,7 +60,7 @@ $pink
       ██████      ██████████      ██████████    ████████████$off
 
 MARK
-  printf 't3os %s\nUbuntu 26.04 \\n (\\l)\n\n  IPv4: \\4\n' "$release"
+  printf 't3os %s\nFedora Server 45 \\n (\\l)\n\n  IPv4: \\4\n' "$release"
   for step; do printf '%s  ■ %s%s\n' "$gray" "$step" "$off"; done
   echo
   bar "$color" "$title"

@@ -15,10 +15,6 @@ from pathlib import Path
 STICK = Path(__file__).resolve().parents[1] / "stick"
 ROOT = STICK / "root"
 
-try:
-    import yaml
-except ImportError:
-    yaml = None
 
 
 class FileTests(unittest.TestCase):
@@ -26,15 +22,12 @@ class FileTests(unittest.TestCase):
         json.loads((ROOT / "etc/claude-code/managed-settings.json").read_text())
         ET.parse(ROOT / "etc/xdg/t3os/openbox-menu.xml")
 
-    @unittest.skipUnless(yaml, "needs PyYAML")
-    def test_yaml_parses_and_every_placeholder_is_filled_in(self):
-        text = (STICK / "autoinstall.yaml").read_text()
-        filled = set(re.findall(r'"(@[A-Z_]+@)"', (STICK / "build.sh").read_text()))
-        filled |= set(re.findall(r"@[A-Z_]+@", (STICK / "early.sh").read_text()))
-        self.assertLessEqual(set(re.findall(r"@[A-Z_]+@", text)), filled)
-        config = yaml.safe_load(re.sub(r"@[A-Z_]+@", "x", text))
-        self.assertEqual(config["version"], 1)
-        yaml.safe_load((ROOT / "etc/cloud/cloud.cfg.d/99-t3os.cfg").read_text())
+    def test_kickstart_storage_requires_a_successful_probe(self):
+        text = (STICK / "ks.cfg").read_text()
+        self.assertIn("%pre --erroronfail", text)
+        self.assertIn("%include /tmp/t3os-storage.ks", text)
+        self.assertNotIn("clearpart", text)
+        self.assertIn("selinux --enforcing", text)
 
     @unittest.skipUnless(shutil.which("systemd-analyze"), "needs systemd")
     def test_systemd_accepts_the_units(self):
@@ -97,7 +90,7 @@ class FileTests(unittest.TestCase):
 
     def test_programs_are_executable_in_git(self):
         """late.sh sets the modes at the install, but an update takes them from Git (UPDATING.md)."""
-        for folder in ("usr/local/bin", "usr/local/sbin", "etc/networkd-dispatcher/routable.d", "etc/update-motd.d"):
+        for folder in ("usr/local/bin", "usr/local/sbin", "etc/update-motd.d"):
             for path in (ROOT / folder).iterdir():
                 self.assertTrue(path.stat().st_mode & 0o100, path)
 
@@ -149,56 +142,9 @@ class FileTests(unittest.TestCase):
         for command in commands:
             self.assertIn("--expand-environment=no", command.split())
 
-    @unittest.skipUnless(shutil.which("apt-get"), "needs apt")
-    def test_apt_get_waits_for_another_agent_to_finish_installing(self):
-        import fcntl
-        import os
-        import select
-        import time
-
-        with tempfile.TemporaryDirectory() as tmp:
-            # A private package database with one installed package. Nothing to download or install.
-            for folder in ("var/lib/dpkg/updates", "var/lib/apt/lists/partial", "var/cache/apt/archives/partial"):
-                Path(tmp, folder).mkdir(parents=True)
-            dpkg = Path(tmp, "var/lib/dpkg")
-            (dpkg / "status").write_text("Package: t3os-test\nStatus: install ok installed\n"
-                                         "Architecture: all\nVersion: 1\n\n")
-            conf = Path(tmp, "apt.conf")
-            conf.write_text(f'Dir "{tmp}";\nDir::Etc::parts "{ROOT}/etc/apt/apt.conf.d";\n'
-                            f'Dir::State::status "{dpkg}/status";\nDir::Bin::dpkg "/bin/false";\n')
-            with (dpkg / "lock-frontend").open("w") as lock:
-                fcntl.lockf(lock, fcntl.LOCK_EX)
-                proc = subprocess.Popen(
-                    ["apt-get", "install", "-y", "t3os-test"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                    env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "APT_CONFIG": str(conf)})
-                self.addCleanup(proc.communicate)
-                self.addCleanup(proc.kill)
-                # apt-get prints the lock path on stdout while waiting, without a newline.
-                deadline = time.monotonic() + 5
-                progress = b""
-                while os.fsencode(lock.name) not in progress:
-                    remaining = deadline - time.monotonic()
-                    if remaining <= 0 or not select.select([proc.stdout], [], [], remaining)[0]:
-                        self.fail("apt-get did not report waiting for the lock within 5 seconds")
-                    chunk = proc.stdout.read1(4096)
-                    self.assertTrue(chunk, "apt-get exited without reporting a lock wait")
-                    progress += chunk
-                self.assertIn(b"Waiting for cache lock:", progress)
-            _, error = proc.communicate(timeout=10)
-            self.assertEqual(proc.returncode, 0, error)
-
-    def test_every_link_to_this_repo_is_the_right_one(self):
-        """With a wrong address, `t3os` and the doctor never see a new release."""
-        repo, owners = STICK.parent, {}
-        for path in repo.rglob("*"):
-            name = path.relative_to(repo)
-            if path.is_file() and not {".git", ".cache", "__pycache__"} & set(name.parts):
-                found = re.findall(r"github(?:usercontent)?\.com[/:](?:repos/)?([\w-]+)/t3os\b", path.read_text(errors="ignore"))
-                if found:
-                    owners[str(name)] = set(found)
-        self.assertEqual({name: who for name, who in owners.items() if who != {"pingdotgg"}}, {})
-        for name in ("README.md", "bin/t3os-doctor", "stick/root/usr/local/bin/t3os"):
-            self.assertIn(name, owners)
+    def test_updates_stay_on_the_fedora_fork(self):
+        for name in ("bin/t3os-doctor", "stick/root/usr/local/bin/t3os"):
+            self.assertIn("github.com/EinarElen/t3os/releases", (STICK.parent / name).read_text())
 
     def test_every_release_says_what_an_installed_box_needs(self):
         """An agent updates a box from these notes (UPDATING.md)."""

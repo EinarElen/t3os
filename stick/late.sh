@@ -1,6 +1,6 @@
 #!/bin/sh
 # Anaconda runs this outside the installed system.
-set -eux
+set -eu
 umask 022 # cp must keep the modes that build.sh set
 src=/run/install/repo/t3os
 sh "$src/screen.sh" step 3 || true
@@ -46,3 +46,4 @@ chroot "$t" /usr/local/lib/t3os/console "first boot pending"
 mkdir -p "$t/etc/motd.d"
 chroot "$t" /etc/update-motd.d/01-t3os >"$t/etc/motd.d/01-t3os"
 chroot "$t" restorecon -RF /etc /usr/local "/home/$user" /var/lib/t3os
+sh "$src/screen.sh" step 4 || true

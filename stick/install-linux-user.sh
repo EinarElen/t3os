@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The dev tools that Ubuntu lacks or ships too old. First boot runs this from
-# the ISO, after the apt packages. It installs what is missing into ~/.local/bin,
+# The dev tools that Fedora lacks or ships too old. First boot runs this from
+# the ISO, after the RPM packages. It installs what is missing into ~/.local/bin,
 # from static release binaries and each project's own installer. No sudo.
 # x86_64 only. Safe to run again. Claude Code and Codex have their own steps in
 # first boot.
@@ -149,23 +149,6 @@ if ! have go; then
     ln -sf "$HOME/.local/go/bin/go" "$HOME/.local/go/bin/gofmt" "$BIN/"
 fi
 
-# tig has no static release builds. On dpkg systems, extract the distro
-# package into ~/.local without root; elsewhere, warn and continue.
-if ! have tig; then
-  if have apt-get && have dpkg; then
-    log "Installing tig (apt-get download + dpkg -x)"
-    (cd "$TMP" && apt-get download tig >/dev/null 2>&1) || warn "apt-get download tig failed"
-    deb="$(ls "$TMP"/tig_*.deb 2>/dev/null | head -1 || true)"
-    if [[ -n "$deb" ]]; then
-      dpkg -x "$deb" "$TMP/tig-root"
-      install -m 0755 "$TMP/tig-root/usr/bin/tig" "$BIN/tig"
-    else
-      warn "tig .deb not found; skipping tig"
-    fi
-  else
-    warn "no static tig build available and no dpkg; skipping tig"
-  fi
-fi
 
 if ! have fnm; then
   log "Installing fnm"

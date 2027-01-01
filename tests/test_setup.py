@@ -184,41 +184,17 @@ PATH=/nonexistent
 
 
 class NetworkTests(unittest.TestCase):
-    def test_bad_wifi_never_reaches_netplan_at_boot(self):
+    def test_wifi_profiles_are_private_and_use_literal_bytes(self):
         script = (STICK / "root/usr/local/sbin/t3os-wifi").read_text()
-        script = script.replace("/sys/class/", "./").replace("/etc/t3os/", "./")
-        script = script.replace("file=/etc/netplan/", "file=./")
-        mocks = r"""
-udevadm() { :; }
-netplan() {
-    echo "$1"
-    if [ "$1" = generate ]; then
-        [ "$2" = --root-dir ] && grep -q 'long enough' "$3/etc/netplan/61-t3os-wifi.yaml"
-    elif [ "$1" = apply ]; then
-        # Netplan requests 0640 for root:systemd-network files, subject to the caller's umask.
-        python3 -c 'import os; os.close(os.open("lan.network", os.O_CREAT | os.O_WRONLY, 0o640))'
-    fi
-}
-"""
         with tempfile.TemporaryDirectory() as tmp:
-            def boot(password, success=True):
-                Path(tmp, "wifi.yaml").write_text(
-                    f'      access-points:\n        "Home":\n          password: "{password}"\n')
-                result = subprocess.run(["sh", "-c", mocks + script], cwd=tmp, capture_output=True, text=True)
-                self.assertEqual(result.returncode == 0, success, result.stderr)
-                return result.stdout.splitlines()
-
-            Path(tmp, "net/wlan0").mkdir(parents=True)
-            live = Path(tmp, "61-t3os-wifi.yaml")
-            self.assertEqual(boot("short77", False), ["generate"])
-            self.assertFalse(live.exists())
-            self.assertEqual(boot("long enough"), ["generate", "apply"])
-            self.assertEqual(live.stat().st_mode & 0o777, 0o600)
-            self.assertEqual(Path(tmp, "lan.network").stat().st_mode & 0o777, 0o640)
-            good = live.read_text()
-            self.assertEqual(boot("long enough"), [])
-            self.assertEqual(boot("short77", False), ["generate"])
-            self.assertEqual(live.read_text(), good)
+            wifi = Path(tmp, "wifi.yaml")
+            wifi.write_text('      access-points:\n        "Café":\n          password: " a # b c "\n')
+            subprocess.run([sys.executable, "-c", script.replace("/etc/", "./") .replace("t3os/", "")],
+                           cwd=tmp, check=True)
+            profile = Path(tmp, "NetworkManager/system-connections/t3os-0.nmconnection")
+            self.assertEqual(profile.stat().st_mode & 0o777, 0o600)
+            self.assertIn("ssid=67;97;102;195;169;", profile.read_text())
+            self.assertIn(r"psk=\sa\s#\sb\sc\s", profile.read_text())
 
     def test_filtered_ping_and_prolonged_outage(self):
         script = (STICK / "root/usr/local/sbin/net-watchdog").read_text()
@@ -245,11 +221,11 @@ netplan() { echo "$*"; }
             self.assertEqual(check("up", "NoState"), "restart tailscaled\n")
             self.assertEqual(check("up", "NoState", disabled="yes"), "")
             off = "".join(check("down", disabled="yes") for _ in range(8))
-            self.assertEqual(off.count("apply"), 3)
+            self.assertEqual(off.count("restart NetworkManager"), 3)
             self.assertNotIn("tailscaled", off)
             Path(tmp, "count").write_text("0")
             actions = "".join(check("down") for _ in range(10))
-            self.assertEqual(actions.count("apply"), 4)
+            self.assertEqual(actions.count("restart NetworkManager"), 4)
             self.assertNotIn("reboot", actions)
 
     def test_a_tailscaled_that_hangs_is_restarted(self):
@@ -265,26 +241,6 @@ systemctl() { [ "$1" = -q ] || echo "$*"; }
         with tempfile.TemporaryDirectory() as tmp:
             out = subprocess.check_output(["sh", "-c", mocks + script], cwd=tmp, text=True, timeout=10)
         self.assertEqual(out, "restart tailscaled\n")
-
-    def test_wifi_that_is_soft_blocked_gets_unblocked_at_every_boot(self):
-        script = (STICK / "root/usr/local/sbin/t3os-wifi").read_text()
-        for path in ("/sys/class", "/etc/t3os", "file=/etc"):
-            script = script.replace(path, path.replace("/", "./", 1))
-        with tempfile.TemporaryDirectory() as tmp:
-            for folder in ("sys/class/net/wlp2s0", "etc/t3os", "etc/netplan"):
-                Path(tmp, folder).mkdir(parents=True)
-            Path(tmp, "etc/t3os/wifi.yaml").write_text("      access-points: {}\n")
-            radios = {"rfkill0": "wlan", "rfkill1": "wlan", "rfkill2": "bluetooth"}
-            for applied in ("generate\napply\n", ""):  # the second boot changes no file
-                for radio, kind in radios.items():
-                    folder = Path(tmp, "sys/class/rfkill", radio)
-                    folder.mkdir(parents=True, exist_ok=True)
-                    (folder / "type").write_text(kind + "\n")
-                    (folder / "soft").write_text("1\n")
-                out = subprocess.check_output(["sh", "-c", 'udevadm() { :; }\nnetplan() { echo "$1"; }\n' + script], cwd=tmp, text=True)
-                self.assertEqual(out, applied)
-                soft = [Path(tmp, "sys/class/rfkill", radio, "soft").read_text().strip() for radio in radios]
-                self.assertEqual(soft, ["0", "0", "1"])
 
 
 class HardwareWatchdogTests(unittest.TestCase):
