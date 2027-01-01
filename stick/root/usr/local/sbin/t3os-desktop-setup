@@ -6,20 +6,16 @@
 # desktop.sh runs it on boxes built before the stick had it.
 # Per-user setup (VNC password, MCP registration) is in desktop.sh.
 set -euo pipefail
-# needrestart must not restart services under running agents.
-export DEBIAN_FRONTEND=noninteractive NEEDRESTART_MODE=l
-apt=(apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef
-  -o Dpkg::Options::=--force-confold)
 # shellcheck source=stick/root/usr/local/lib/t3os/packages.sh
 . /usr/local/lib/t3os/packages.sh
-"${apt[@]}" install "${screen_packages[@]}"
+dnf -y install "${screen_packages[@]}"
 # GPU access (/dev/dri) for the agent screen and the apps on it, and KVM for
 # Android emulators and VMs. T3 Code sees new groups after a reboot.
 . /etc/t3os/settings 2>/dev/null || true
 usermod -aG render,video,kvm "${T3OS_USER:-${SUDO_USER:-$(id -un 1000)}}"
-"${apt[@]}" install "${electron_packages[@]}"
-# Installing Ubuntu's Rust removes rustup, so keep the Rust that is there.
-command -v cargo >/dev/null || "${apt[@]}" install "${rust_packages[@]}"
+dnf -y install "${electron_packages[@]}"
+# Installing Fedora's Rust removes rustup, so keep the Rust that is there.
+command -v cargo >/dev/null || dnf -y install "${rust_packages[@]}"
 # Openbox with the t3os theme, one desktop (so the bar shows every window), and the
 # t3os menu, which Super+A opens above the bar. The main window of T3 Code fills the
 # screen. Its other windows keep their size. type_text changes the keyboard map for letters
@@ -72,11 +68,10 @@ if [[ ${1:-} == --enable-services ]]; then
   systemctl --global enable t3os-display.service t3os-wm.service t3os-panel.service \
     t3os-spaced.service
 fi
-# Google Chrome, for real sign-ins. Its package adds Google's apt repo for updates.
+# Google Chrome, for real sign-ins. Its package adds Google's RPM repo for updates.
 # Last, so a network that blocks Google still gets everything else.
 # /usr/local/bin/google-chrome is ours and is there before Chrome, so look for Chrome itself.
 if ! command -v google-chrome-stable >/dev/null; then
-  curl -fsSL -o /tmp/chrome.deb https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
-  "${apt[@]}" install /tmp/chrome.deb
-  rm -f /tmp/chrome.deb
+  rpm --import https://dl.google.com/linux/linux_signing_key.pub
+  dnf -y --setopt=localpkg_gpgcheck=1 install https://dl.google.com/linux/direct/google-chrome-stable_current_x86_64.rpm
 fi

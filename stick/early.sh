@@ -1,12 +1,8 @@
 #!/bin/sh
-# Picks the disk for t3os and writes it into /autoinstall.yaml, which the installer
-# reads again after this script. Until then that file names a disk that does not
-# exist, so a failure here cannot erase anything.
-# Only the explicit ERASE menu entry may overwrite a disk with data.
-# Do not mount existing filesystems or activate their volume groups.
+# Only write partitioning instructions after all disk probes succeed.
 set -eu
 
-draw() { sh /cdrom/t3os/screen.sh "$@" || true; }
+draw() { sh /run/install/repo/t3os/screen.sh "$@" || true; }
 stop() { # <code> <title> <what is wrong> [<what to do>]...
   echo "t3os: $1: $3 Nothing was erased." >&2
   draw stop "$@"
@@ -18,9 +14,9 @@ describe() { echo "/dev/$1 ($(lsblk -dno SIZE,MODEL "/dev/$1" | awk '{ $1 = $1; 
 
 draw step 1
 udevadm settle -t 30 || true
-# The drive that the installer runs from. /cdrom can be a partition of it, or a device on
+# The drive that the installer runs from. /run/install/repo can be a partition of it, or a device on
 # top of it: with Ventoy it is /dev/mapper/ventoy, which lsblk does not find. So ask sysfs.
-media=$(readlink -f "/sys/dev/block/$(findmnt -no MAJ:MIN /cdrom | tr -d ' ' | sort -u)") || media=unknown
+media=$(readlink -f "/sys/dev/block/$(findmnt -no MAJ:MIN /run/install/repo | tr -d ' ' | sort -u)") || media=unknown
 while set -- "$media"/slaves/* && [ -e "$1" ]; do media=$(readlink -f "$1"); done
 [ ! -e "$media/partition" ] || media=$(dirname "$media")
 media=$(basename "$media")
@@ -77,17 +73,26 @@ fi
 # then only warns, and the PC starts from its copy in EFI/BOOT, which adds the entry later. Then
 # the installer must not change other entries either. Firmware that does not say how much is free
 # has a total of 0. Do not try it with a write: some firmware frees that space only at a restart.
-nvram=true vars=/sys/firmware/efi/efivars
+nvram="" vars=/sys/firmware/efi/efivars
 room=$(stat -f -c '%b %a' "$vars" 2>/dev/null) || room="0 0"
 if mountpoint -q "$vars" && [ "${room% *}" -gt 0 ] && [ "${room#* }" -lt 4096 ]; then
-  nvram=false
+  nvram=--leavebootorder
   echo "t3os: the firmware has only ${room#* } bytes for a boot entry. GRUB goes only into EFI/BOOT."
   mount -o remount,ro "$vars" || stop NO-BOOT-ENTRY "THE PC CANNOT STORE A BOOT ENTRY" \
     "Its firmware has no room for one." "Open the firmware setup of the PC, load the default settings, and try again."
 fi
 
 echo "t3os: installing on $(describe "$target"). Other disks stay as they are."
-config=$(sed "s|@DISK@|/dev/$target|; s|update_nvram: true|update_nvram: $nvram|" /autoinstall.yaml)
-printf '%s\n' "$config" >/autoinstall.yaml
-describe "$target" >/run/t3os/disk || true
+# Leave the rest of the VG for first boot (swap, /home and T3 Code).
+root_mb=$((size / 2097152))
+[ "$root_mb" -le 102400 ] || root_mb=102400
+cat >/tmp/t3os-storage.ks <<EOF
+ignoredisk --only-use=$target
+clearpart --all --initlabel --drives=$target
+bootloader --boot-drive=$target $nvram
+reqpart --add-boot
+part pv.01 --size=1 --grow --ondisk=$target
+volgroup t3os pv.01
+logvol / --fstype=xfs --vgname=t3os --name=root --size=$root_mb
+EOF
 draw step 2

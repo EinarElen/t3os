@@ -20,6 +20,6 @@ echo "$n" >"$count_file"
 logger -t net-watchdog "network check failed ($n)"
 # Repeat the repairs during a long outage.
 case $((n % 8)) in
-  2 | 6) netplan apply ;;
-  4) netplan apply && restart_tailscale ;;
+  2 | 6) systemctl restart NetworkManager ;;
+  4) systemctl restart NetworkManager && restart_tailscale ;;
 esac

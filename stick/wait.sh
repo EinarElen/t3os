@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Waits for a PC after Ubuntu installs and follows first boot until the final
+# Waits for a PC after Fedora installs and follows first boot until the final
 # restart finishes. Prints one line per new step so an agent can run it in the
 # background and report progress.
 #   stick/wait.sh <user> <build-id> [<name>] [<ssh option>...]
@@ -63,7 +63,7 @@ ours() { # <reply of ask>
 say() { printf '%3d min  %s\n' $((SECONDS / 60)) "$*"; }
 
 address='' last='' misses=0 changed=$SECONDS warned='' old=''
-say "waiting for the PC (no network while Ubuntu installs)"
+say "waiting for the PC (no network while Fedora installs)"
 while ((SECONDS < 5400)); do
   if [[ -z $address ]]; then
     pending=''

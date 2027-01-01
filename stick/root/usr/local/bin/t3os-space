@@ -614,7 +614,7 @@ def main() -> None:
             print(f"{n}\t{display(int(n))}\t{port(int(n))}\t{label}")
     elif cmd == "view":
         n = int(sys.argv[2])
-        os.execvp("xtigervncviewer", ["xtigervncviewer", "-FullScreen", "-ViewOnly",
+        os.execvp("vncviewer", ["vncviewer", "-FullScreen", "-ViewOnly",
                                       "-PasswordFile", f"{HOME}/.config/t3os/vncpasswd",
                                       f"localhost::{port(n)}"])
     elif cmd == "menu":

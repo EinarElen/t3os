@@ -63,7 +63,7 @@ callout() { # <bar color> <code> <title> <text> [<what to do>]...
 detail() {
   if grep -q ' /target ' "${MOUNTS:-/proc/mounts}" && pgrep -x rsync >/dev/null; then
     : >"$run/copied"
-    layers=${CASPER:-/cdrom/casper}/ubuntu-server-minimal
+    layers=${CASPER:-/run/install/repo/casper}/ubuntu-server-minimal
     ls -ln "$layers.squashfs" "$layers.ubuntu-server.squashfs" "$layers.ubuntu-server.t3os.squashfs" 2>/dev/null |
       awk -v kib="$(df -Pk /target | awk 'NR == 2 { print $3 }')" '{ all += $5 * 2 }
         END { now = kib * 1024; if (all < now) all = now

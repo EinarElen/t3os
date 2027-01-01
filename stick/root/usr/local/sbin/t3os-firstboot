@@ -5,17 +5,12 @@
 # The console login screen shows the current step, and the last error line when
 # a step fails. Log: journalctl -u t3os-firstboot, and /var/lib/t3os/<step>.log
 set -Eeuo pipefail
-export DEBIAN_FRONTEND=noninteractive
 state=/var/lib/t3os
 # T3OS_USER, T3OS_HOSTNAME, T3OS_HOSTNAME_PREFIX, T3CODE_CHANNEL, T3OS_INSTALL_PING (from build.sh).
 . /etc/t3os/settings
 user=$T3OS_USER
 current=start
 mkdir -p "$state"
-# confold: keep config files that we changed, such as /etc/gai.conf, without a prompt.
-apt=(apt-get -y -o DPkg::Lock::Timeout=600 -o Dpkg::Options::=--force-confdef
-  -o Dpkg::Options::=--force-confold)
-
 finished=() # the steps that are done, for the login screen
 status() {
   /usr/local/lib/t3os/console "$1" "${finished[@]}"
@@ -63,15 +58,12 @@ as_user() {
 name() {
   local nic mac host=$T3OS_HOSTNAME
   if [[ -z $host ]]; then
-    nic=$(ls /sys/class/net | grep -m 1 -E '^e(n[^x]|th)' || ls /sys/class/net | grep -m 1 '^wl' ||
-      ls /sys/class/net | grep -m 1 '^enx' || true)
+    nic=$(grep -m 1 -E '^e(n[^x]|th)' < <(ls /sys/class/net) || grep -m 1 '^wl' < <(ls /sys/class/net) ||
+      grep -m 1 '^enx' < <(ls /sys/class/net) || true)
     mac=$(tr -d : 2>/dev/null <"/sys/class/net/$nic/address" || cat /etc/machine-id)
     host=$T3OS_HOSTNAME_PREFIX-${mac: -4}
   fi
   hostnamectl set-hostname "$host"
-  # No console password unless the build set one. Here, not in late.sh:
-  # cloud-init sets the installer's password at first boot.
-  [[ $T3OS_LOCK_PASSWORD == 0 ]] || passwd -l "$user"
   sed -i '/^127\.0\.1\.1 /d' /etc/hosts
   echo "127.0.1.1 $host" >>/etc/hosts
   # From the package layer, avahi already runs, with the name from the installer.
@@ -91,8 +83,8 @@ check_clock() {
 # Any HTTPS answer will do, also an error page. Some networks block Tailscale.
 online() {
   until curl -sS -o /dev/null --max-time 10 https://pkgs.tailscale.com ||
-    curl -sS -o /dev/null --max-time 10 https://archive.ubuntu.com; do
-    if ls /sys/class/net | grep -qE '^(e|wl)'; then
+    curl -sS -o /dev/null --max-time 10 https://fedoraproject.org; do
+    if grep -qE '^(e|wl)' < <(ls /sys/class/net); then
       status "waiting for internet (Wi-Fi or Ethernet)"
     else
       status "waiting for internet: no network card found. Plug in a USB Ethernet adapter"
@@ -117,8 +109,8 @@ record() {
 # The join itself runs in t3os-tailscale.service, which retries until it works,
 # so a failed join does not block the rest of first boot.
 tailscale_join() {
-  "${apt[@]}" update
-  "${apt[@]}" install avahi-daemon
+  dnf -y install avahi
+  systemctl enable --now avahi-daemon
   curl -fsSL https://tailscale.com/install.sh | sh
   # The user runs `tailscale serve` for `t3 pair --tailscale` and the screens.
   tailscale set --operator="$user"
@@ -126,22 +118,14 @@ tailscale_join() {
   systemctl start --no-block t3os-tailscale.service
 }
 
-# After an install with the package layer (stick/layer.sh), most of this is there already, and
-# apt gets only what is newer.
 packages() {
-  "${apt[@]}" purge --auto-remove "${unwanted_packages[@]}"
-  update-grub
-  add_github_source
-  "${apt[@]}" update
-  "${apt[@]}" full-upgrade
-  "${apt[@]}" install "${base_packages[@]}"
-  "${apt[@]}" install "$kernel_package"
-  ln -sf /usr/bin/fdfind /usr/local/bin/fd
+  dnf -y upgrade --refresh
+  dnf -y install "${base_packages[@]}"
+  systemctl enable dnf5-automatic.timer
 }
 
 # A PATH and a user manager for the login user. The steps after this need both.
 prepare_user() {
-  # Ubuntu's .bashrc returns early for non-interactive shells.
   local rc=/home/$user/.bashrc
   runuser -u "$user" -- grep -Fxq "$tool_path" "$rc" ||
     runuser -u "$user" -- sed -i "1i $tool_path" "$rc"
@@ -170,11 +154,6 @@ t3code() {
   as_user 't3 up --lan --yes'
 }
 
-# Two steps install packages, and Playwright runs plain `apt-get update` and `apt-get
-# install`: they fail when another apt-get holds the lock, and swap the package lists
-# under it. So these two take turns. The order does not matter.
-one_apt() { (flock 9 && "$@") 9>/run/t3os-firstboot/apt.lock; }
-
 # Give each download one retry. Leave SSH and the desktop usable if it fails.
 try_tool_install() {
   echo "==> Installing $2" # for the login screen, as in install-linux-user.sh
@@ -190,29 +169,11 @@ tools() {
   try_tool_install 'command -v vp >/dev/null || { script=$(curl -fsSL https://vite.plus) && bash <<<"$script"; }' 'Vite+'
   try_tool_install 'command -v uv >/dev/null || { script=$(curl -fsSL https://astral.sh/uv/install.sh) && UV_NO_MODIFY_PATH=1 sh <<<"$script"; }' 'uv'
   try_tool_install 'bash /usr/local/share/t3os/install-linux-user.sh' 'user tools'
-  one_apt try_tool_install 'npx -y playwright@latest install-deps chromium' 'Playwright dependencies'
+
 }
 
 # The agent screen: Xvnc on :99, Chrome, and the desktop MCP server.
-desktop() { one_apt /usr/local/sbin/t3os-desktop-setup --enable-services; }
-
-# A power cut during a package install leaves dpkg half done, and then every
-# apt-get install fails. Repair that at every start.
-repair_packages() {
-  local sources packages
-  dpkg --force-confdef --force-confold --configure -a || true
-  # A package that was being unpacked must be installed again, with all others
-  # from its source, because they need each other's exact version.
-  sources=$(dpkg-query -W -f '${db:Status-Eflag} ${source:Package}\n' |
-    awk '$1 == "reinstreq" { print $2 }' | sort -u | paste -sd' ')
-  if [[ -n $sources ]]; then
-    packages=$(dpkg-query -W -f '${source:Package} ${db:Status-Want} ${binary:Package}\n' |
-      awk -v list="$sources" 'BEGIN { split(list, s, " "); for (i in s) want[s[i]] } $1 in want && $2 == "install" { print $3 }')
-    # shellcheck disable=SC2086 # a list
-    "${apt[@]}" --reinstall install $packages || true
-  fi
-  "${apt[@]}" --fix-broken install || true
-}
+desktop() { /usr/local/sbin/t3os-desktop-setup --enable-services; }
 
 # Tells us that one more install finished, and nothing about the PC or its owner. This is
 # all of it, see docs/security.md. The ID is the time and a random number, because the
@@ -232,18 +193,10 @@ count_install() {
 EOF
 }
 
-# apt's daily jobs can hold the package lock for minutes on a fresh box.
-# Stop them, then mask them until the restart at the end: an update of apt starts stopped
-# timers again, and after a clock correction they can be overdue. Not mask --now: it forgets
-# the unit's stop settings first, and then kills dpkg in the middle of an install.
-systemctl stop apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service || true
-systemctl mask --runtime apt-daily.timer apt-daily-upgrade.timer apt-daily.service apt-daily-upgrade.service || true
 # Linux keeps new files in memory for up to 30 seconds. A power cut then left files of
 # package scripts empty, such as the list of certificates. Until the restart at the end,
 # write them within 2 seconds.
 sysctl -q vm.dirty_expire_centisecs=100 vm.dirty_writeback_centisecs=100
-current=repair_packages
-repair_packages
 
 step storage "setting up swap, T3 Code and /home"
 step name "setting the hostname"
@@ -294,8 +247,7 @@ find /var/lib/systemd/timers -name 'stamp-*' -newermt now -exec touch {} + || tr
 touch "$state/done"
 finished=()
 # The packages of first boot take about 2 GB of the root volume.
-apt-get clean || true
-rm -f /var/cache/t3os/*.deb
+dnf clean packages || true
 ts=$(tailscale ip -4 2>/dev/null | head -n 1 || true)
 # late.sh writes the tags file only when the stick had a key. _SYSTEMD_UNIT leaves out the
 # lines of systemd, which do not say why.

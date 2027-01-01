@@ -35,4 +35,4 @@ else
   image=$art/desktop.png
 fi
 feh --no-fehbg --bg-fill "$image"
-exec tint2 -c /etc/xdg/t3os/tint2rc
+exec lxpanel
