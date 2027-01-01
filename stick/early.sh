@@ -31,7 +31,7 @@ media=$(basename "$media")
 # cache, and then the largest disk.
 disks=$(lsblk -dbnro NAME,TYPE,SIZE,ROTA,TRAN | while read -r disk type size rota tran; do
   # Anaconda uses compressed RAM as swap. It is never an install target.
-  case "$disk" in zram[0-9]*) continue ;; esac
+  case "$disk" in (zram[0-9]*) continue ;; esac
   [ "$type" = disk ] && [ "$disk" != "$media" ] && [ "$tran" != usb ] && [ "$size" -ge 100000000 ] || continue
   [ "$(cat "/sys/block/$disk/device/type" 2>/dev/null)" != SD ] || continue
   [ "$rota" = 0 ] && [ "$size" -ge 60000000000 ] && rank=1 || rank=2
