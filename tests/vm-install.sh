@@ -90,6 +90,8 @@ vm=$!
 # First boot reboots at the end. Its unit is then skipped (ConditionResult=no).
 deadline=$((SECONDS + 5400))
 last=
+progress=
+changed=0
 until [[ $(box 'systemctl show -p ConditionResult --value t3os-firstboot; test -e /var/lib/t3os/done && echo done' 2>/dev/null) == $'no\ndone' ]]; do
   kill -0 $vm 2>/dev/null || fail "the VM stopped"
   now=$(box "sed -n 's/^  t3os: //p' /etc/issue.d/t3os.issue" 2>/dev/null || true)
@@ -105,6 +107,22 @@ until [[ $(box 'systemctl show -p ConditionResult --value t3os-firstboot; test -
   elif [[ $last == *"failed, retrying"* ]]; then
     box 'sudo tail -n 20 /var/lib/t3os/*.log' || true
     fail "$last"
+  elif [[ -n $now ]]; then
+    # The login screen only names the step. Show whether downloads and RPMs
+    # still advance, without printing command lines or environment variables.
+    sample=$(box 'sudo stat -c "%n %s %Y" /var/log/dnf5.log /var/lib/t3os/*.log 2>/dev/null
+      sudo du -s /var/cache/libdnf5 2>/dev/null' || true)
+    if [[ $progress != "$sample" ]]; then
+      changed=$SECONDS
+      progress=$sample
+      box 'sudo journalctl -u t3os-firstboot -n 3 -o cat --no-pager' || true
+    elif ((SECONDS - changed > 360)); then
+      box 'sudo journalctl -u t3os-firstboot -n 50 -o cat --no-pager
+        sudo tail -n 20 /var/log/dnf5.log
+        ps -eo pid,ppid,stat,etime,comm
+        sudo systemctl --failed' || true
+      fail "no progress for six minutes: $last"
+    fi
   fi
   sleep 15
 done
@@ -125,7 +143,10 @@ box 'journalctl -b all -o short-iso --no-pager; journalctl --user -b all --no-pa
 
 echo "== status"
 box cat /etc/issue.d/t3os.issue | tee "$work/issue"
-grep -q 't3os: ready: ' "$work/issue" || fail "first boot did not end with ready"
+if ! grep -q 't3os: ready: ' "$work/issue"; then
+  box 'sudo tail -n 20 /var/lib/t3os/*.log' || true
+  fail "first boot did not end with ready"
+fi
 
 echo "== version"
 box cat /var/lib/t3os/history.jsonl | tee "$work/history.jsonl"
