@@ -24,7 +24,20 @@ disk=$(cat "$run/disk" 2>/dev/null | LC_ALL=C tr -cd ' -~')
 at=$(cat "$run/step" 2>/dev/null || echo 1)
 
 bar() { printf '%s\n' "$1$(printf '%-76s' "")$off" "$1$(printf '  %-74s' "$2")$off" "$1$(printf '%-76s' "")$off" ''; }
-text() { printf '%s\n' "$1" | fold -s -w 72 | sed 's/^/  /'; }
+# The Fedora installer omits fold.
+wrap() {
+  awk -v width="$1" '{
+    while (length > width) {
+      at = width
+      while (at > 1 && substr($0, at, 1) != " ") at--
+      if (at == 1) at = width
+      print substr($0, 1, at)
+      $0 = substr($0, at + 1)
+    }
+    print
+  }'
+}
+text() { printf '%s\n' "$1" | wrap 72 | sed 's/^/  /'; }
 show() { # clears the screen and draws stdin on it
   { printf '%s\n' "${esc}[H${esc}[2J${esc}[?25l" "  ${pink}${bold}t3os$off  ${gray}$release$off" ''; cat; } >"$tty" 2>/dev/null
   # Without a screen there is nothing to switch, for example with a serial console only.
@@ -49,7 +62,7 @@ callout() { # <bar color> <code> <title> <text> [<what to do>]...
       for line; do
         # Steps get a number. "If" lines are a choice.
         case $line in "If "*) mark="-  " ;; *) n=$((n + 1)) mark="$n. " ;; esac
-        printf '%s\n' "$line" | fold -s -w 68 | sed "1s/^/  $mark/; 2,\$s/^/     /"
+        printf '%s\n' "$line" | wrap 68 | sed "1s/^/  $mark/; 2,\$s/^/     /"
       done
     fi
     [ "$color" = "$red_bar" ] || printf '\n  %s\n' "Not clear? Take a photo of this screen and give it to your agent."

@@ -14,11 +14,11 @@ from pathlib import Path
 STICK = Path(__file__).resolve().parents[1] / "stick"
 GUARD = (STICK / "early.sh").read_text().replace("/proc/cmdline", "/dev/stdin") \
     .replace("/tmp/t3os-storage.ks", '"$answers"').replace("/sys/block", "$sys").replace("/sys/dev/block", "$sys/dev/block") \
-    .replace("sh /run/t3os-media/t3os/screen.sh", ":").replace("/run/t3os/disk", "$sys/disk")
+    .replace("sh /run/install/repo/t3os/screen.sh", ":").replace("/run/t3os/disk", "$sys/disk")
 # $full is the disk with data, and $layout says what is on it.
 PROBES = r"""
 udevadm() { :; }
-findmnt() { [ "$2 $3" = "MAJ:MIN /run/t3os-media" ] && echo "  $boot"; }
+findmnt() { [ "$2 $3" = "MAJ:MIN /run/install/repo" ] && echo "  $boot"; }
 lsblk() {
     case "$1 $2" in
         "-dno SIZE,MODEL") echo "  1T Disk" ;;
@@ -83,6 +83,12 @@ class DiskGuardTests(unittest.TestCase):
         for room in ("262044 4095", "131072 0"):
             self.assertEqual(self.install(NVME, room=room), "nvme0n1 without a boot entry")
         self.assertIn("NO-BOOT-ENTRY", self.install(NVME, room="262044 1"))  # cannot be read-only
+
+    def test_installer_zram_swap_is_never_an_internal_disk(self):
+        ram = "zram0 disk 72000000000 0"
+        self.assertEqual(self.install(NVME, ram, full="zram0", layout="filesystem"), "nvme0n1")
+        self.assertEqual(self.install(NVME, ram, flag="t3os.erase"), "nvme0n1")
+        self.assertIn("NO-DISK", self.install(ram))
 
     def test_unattended_install_requires_blank_disks(self):
         self.assertEqual(self.install(NVME), "nvme0n1")
@@ -160,18 +166,18 @@ class ScreenTests(unittest.TestCase):
         self.assertEqual(sorted(order, key=text.index), order)
 
     def test_a_failure_shows_the_error_and_not_the_noise_around_it(self):
-        log = """+ cp /run/t3os-media/pool/a.deb /target
-cp: cannot stat '/run/t3os-media/pool/a.deb': No such file or directory
+        log = """+ cp /run/install/repo/pool/a.deb /target
+cp: cannot stat '/run/install/repo/pool/a.deb': No such file or directory
 curtin.util.ProcessExecutionError: Unexpected error while running command.
 Exit code: 1
 Stderr: ''
 finish: subiquity/Late/run: Command returned non-zero exit status 1.
-  running sh /run/t3os-media/t3os/screen.sh failed
+  running sh /run/install/repo/t3os/screen.sh failed
 """
         early, ubuntu, t3os = (self.draw(("step", at), ("failed",), log=log) for at in "123")
         for text, code in ((early, "CHECK-FAILED"), (ubuntu, "FEDORA-FAILED"), (t3os, "T3OS-FAILED")):
             self.assertIn(f"Code {code}.", text)
-            self.assertIn("last error was:\n\n  cp: cannot stat '/run/t3os-media/pool/a.deb': No such file", re.sub(r" +\n", "\n", text))
+            self.assertIn("last error was:\n\n  cp: cannot stat '/run/install/repo/pool/a.deb': No such file", re.sub(r" +\n", "\n", text))
         self.assertIn("Nothing was erased.", early)
         for text in (ubuntu, t3os):  # never promise this after the install began
             self.assertNotIn("Nothing was erased", text)

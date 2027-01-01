@@ -2,7 +2,7 @@
 # Anaconda runs this outside the installed system.
 set -eu
 umask 022 # cp must keep the modes that build.sh set
-src=/run/t3os-media/t3os
+src=/run/install/repo/t3os
 sh "$src/screen.sh" step 3 || true
 t=/mnt/sysroot
 
