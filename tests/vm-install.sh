@@ -171,31 +171,39 @@ echo exit | ssh -tt t3os-vm >"$work/login" 2>&1 || true
 grep -F "t3os $release" "$work/login" || fail "the SSH login does not show $release"
 grep -F "($(sed 's/ (/, /; s/)$//' <<<"$release"))" "$root/stick/.cache/stage/grub.cfg" || fail "the boot menu does not show $release"
 
+# Collect independent failures from the same install before shutting it down.
+problems=()
+problem() { echo "vm-install: FAIL: $*" >&2; problems+=("$*"); }
 echo "== file modes"
-# Every file from root/ must be readable by the login user.
-(cd "$root/stick/root" && find . -mindepth 1 | sed 's|^\.||') >"$work/files"
+# Fedora keeps sshd_config.d private. Check the effective policy instead.
+box 'sudo test -s /etc/ssh/sshd_config.d/00-t3os.conf &&
+  sudo sshd -T | grep -Fx "passwordauthentication no" &&
+  sudo sshd -T | grep -Fx "kbdinteractiveauthentication no" &&
+  test "$(sudo sshd -T | grep "^hostkey ")" = "hostkey /etc/ssh/ssh_host_ed25519_key"' ||
+  problem "unexpected SSH settings"
+(cd "$root/stick/root" && find . -mindepth 1 -path ./etc/ssh/sshd_config.d -prune -o -print | sed 's|^\.||') >"$work/files"
 printf '%s\n' /usr/local/share/t3os/install-linux-user.sh /usr/local/share/t3os/guide/README.md /usr/local/bin/t3os-doctor >>"$work/files"
 bad=$(box 'while read -r f; do [ -r "$f" ] && { [ ! -d "$f" ] || [ -x "$f" ]; } || echo "$f"; done' <"$work/files")
-[[ -z $bad ]] || fail "not readable by the login user: $bad"
+[[ -z $bad ]] || problem "not readable by the login user: $bad"
 box 'stat -c "%a %n" /etc/systemd/user/t3os-update-agents.timer /usr/local/bin/t3os-update-agents'
 
 echo "== kernel"
 box '. /etc/os-release && test "$ID:$VERSION_ID" = fedora:45 &&
   rpm -q "kernel-core-$(uname -r)" && test "$(getenforce)" = Enforcing &&
   systemctl is-active NetworkManager sshd t3os-firewall &&
-  sudo dnf check' || fail "Fedora kernel, SELinux, services or packages"
+  sudo dnf check' || problem "Fedora kernel, SELinux, services or packages"
 
 echo "== time service"
-box "journalctl -b all -u t3os-firstboot -o cat | grep 't3os: clock was'" || fail "first boot did not correct the clock"
+box "journalctl -b all -u t3os-firstboot -o cat | grep 't3os: clock was'" || problem "first boot did not correct the clock"
 box 'chronyc waitsync 30 >/dev/null; chronyc -N sources
   chronyc -c -N sources | awk -F, "\$3 == \"time.cloudflare.com\" && \$6 > 0 { ok = 1 } END { exit !ok }"' ||
-  fail "chrony got no time from Cloudflare"
+  problem "chrony got no time from Cloudflare"
 
 echo "== services"
-box 'systemctl --user is-active t3os-update-agents.timer t3code.service' || fail "a user service is not active"
+box 'systemctl --user is-active t3os-update-agents.timer t3code.service' || problem "a user service is not active"
 # From outside the box, through its firewall, as another device on the network.
 curl -fsS -m 10 --retry 5 --retry-all-errors "http://127.0.0.1:$t3_port/api/auth/session" | grep -o '"authenticated":false' ||
-  fail "T3 Code does not accept other devices, or lets them in without a pairing code"
+  problem "T3 Code does not accept other devices, or lets them in without a pairing code"
 
 echo "== storage"
 box 'findmnt -R -o TARGET,SOURCE,FSTYPE /home; df -h / /home ~/.t3/userdata'
@@ -208,25 +216,25 @@ box 'set -e
   cp --reflink=always ~/.cache/probe ~/Code/probe2
   test "$(stat -c %d ~/.t3/userdata)" != "$(stat -c %d ~)"
   cp --reflink=always ~/.t3/userdata/settings.json ~/.t3/runtime/probe
-  rm ~/.cache/probe ~/Code/probe ~/Code/probe2 ~/.t3/worktrees/probe ~/.t3/runtime/probe' || fail "wrong storage layout"
+  rm ~/.cache/probe ~/Code/probe ~/Code/probe2 ~/.t3/worktrees/probe ~/.t3/runtime/probe' || problem "wrong storage layout"
 
 echo "== groups"
 # Agents get the groups of the user manager that runs T3 Code.
 box 'gid=$(getent group kvm | cut -d: -f3)
   grep "^Groups:" /proc/$(systemctl --user show -p MainPID --value t3code.service)/status | grep -w "$gid"' ||
-  fail "T3 Code is not in the kvm group"
+  problem "T3 Code is not in the kvm group"
 
 echo "== stray import"
 # A Python script that lost its quotes over SSH runs ImageMagick's import. With
 # a display it takes the whole screen and waits for a click.
 box 'test -z "${DISPLAY:-}"; timeout 10 import sqlite3, os 2>/dev/null; test $? -ne 124
-  DISPLAY=:99 timeout 5 xdpyinfo >/dev/null' || fail "a stray import can block the shared screen"
+  DISPLAY=:99 timeout 5 xdpyinfo >/dev/null' || problem "a stray import can block the shared screen"
 
 echo "== doctor"
-# These fail on a healthy box in this test: ext4 has no rollback, there is no
+# These fail on a healthy box in this test: XFS has no rollback, there is no
 # Tailscale key, and stick/desktop.sh has not run. Any other FAIL is a real one.
 "$root/bin/t3os-doctor" --json t3os-vm >"$work/doctor.json" || true
-python3 - "$work/doctor.json" <<'PY' || fail "the doctor found a problem"
+python3 - "$work/doctor.json" <<'PY' || problem "the doctor found a problem"
 import json, sys
 expected = {"sandbox.snapshots", "boot.tailscale", "screen.desktop-mcp"}
 required = {"boot.kernel", "sandbox.firewall", "screen.display", "screen.browser", "limits.disk", "limits.reflink"}
@@ -242,7 +250,7 @@ sys.exit(bad)
 PY
 # Agents run the doctor on the PC itself, so it must find the same there.
 box 't3os doctor --json' >"$work/doctor-local.json" || true
-python3 - "$work/doctor.json" "$work/doctor-local.json" <<'PY' || fail "the doctor says something else on the PC itself"
+python3 - "$work/doctor.json" "$work/doctor-local.json" <<'PY' || problem "the doctor says something else on the PC itself"
 import json, sys
 ssh, local = ({name: check["status"] for name, check in json.load(open(path))[0]["checks"].items()} for path in sys.argv[1:])
 different = [f"{name}: {ssh.get(name)} over SSH, {local.get(name)} on the PC" for name in ssh if ssh[name] != local.get(name)]
@@ -251,11 +259,11 @@ sys.exit(bool(different))
 PY
 
 echo "== t3os command"
-box 't3os info && t3os update --notice && test -s ~/.cache/t3os/notice.json' || fail "t3os info or the notice does not work"
+box 't3os info && t3os update --notice && test -s ~/.cache/t3os/notice.json' || problem "t3os info or the notice does not work"
 # Port 9 has no server, so this is a PC without GitHub.
-box 'T3OS_RELEASES_URL=http://127.0.0.1:9 t3os guide catches' | grep MT7925 >/dev/null || fail "no guide without a network"
+box 'T3OS_RELEASES_URL=http://127.0.0.1:9 t3os guide catches' | grep "previous Fedora kernel" >/dev/null || problem "no guide without a network"
 box 't3os feedback bug --area other --expected "a draft" --actual "on $(hostname) in $HOME/x" | tee /dev/stderr | grep -q "Nothing was sent" &&
-  ! grep -rqE "t3os-vm|/home/tester" ~/.local/state/t3os/feedback' || fail "t3os feedback does not make a masked draft"
+  ! grep -rqE "t3os-vm|/home/tester" ~/.local/state/t3os/feedback' || problem "t3os feedback does not make a masked draft"
 
 echo "== power button"
 # The last check, because it turns the VM off. This is how Proxmox and Incus stop a VM.
@@ -280,4 +288,5 @@ while kill -0 $vm 2>/dev/null; do
 done
 wait $vm || fail "the VM did not turn off cleanly"
 vm=
+(("${#problems[@]}" == 0)) || fail "${problems[*]}"
 echo "vm-install: PASS"
