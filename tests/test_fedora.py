@@ -28,7 +28,7 @@ done
 """
 
 
-class LayerTests(unittest.TestCase):
+class FedoraTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -224,3 +224,30 @@ class LayerTests(unittest.TestCase):
         self.assertEqual(list(self.cache.glob("t3os-*.iso*")), [])
         self.assertEqual(self.build().returncode, 0)
         self.assertEqual(len(list(self.cache.glob("t3os-*.iso"))), 1)
+
+
+class EfiTests(unittest.TestCase):
+    @unittest.skipUnless(all(shutil.which(x) for x in ("mformat", "mmd", "mcopy", "mtype")), "needs mtools")
+    def test_remastered_usb_uses_our_menu(self):
+        import struct
+        import sys
+        import uuid
+
+        with tempfile.TemporaryDirectory() as tmp:
+            image, menu = Path(tmp, "test.iso"), Path(tmp, "menu.cfg")
+            menu.write_text("menuentry 'test' {}\n")
+            # A small FAT image after an ISO partition. The EFI partition may move
+            # when the size of the t3os files changes.
+            header = bytearray(4096)
+            header[512:520] = b"EFI PART"
+            struct.pack_into("<QII", header, 512 + 72, 2, 2, 128)
+            header[1152:1168] = uuid.UUID("c12a7328-f81f-11d2-ba4b-00a0c93ec93b").bytes_le
+            struct.pack_into("<Q", header, 1152 + 32, 8)
+            image.write_bytes(header + bytes(1440 * 1024))
+            device = f"{image}@@4096"
+            subprocess.run(["mformat", "-i", device, "-f", "1440", "::"], check=True)
+            subprocess.run(["mmd", "-i", device, "::/EFI", "::/EFI/BOOT"], check=True)
+            subprocess.run([sys.executable, STICK / "efi.py", image, menu], check=True)
+            self.assertEqual(image.read_bytes()[:4096], header)
+            for name in ("BOOT.conf", "grub.cfg"):
+                self.assertEqual(subprocess.check_output(["mtype", "-i", device, f"::/EFI/BOOT/{name}"]), menu.read_bytes())

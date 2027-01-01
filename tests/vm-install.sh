@@ -72,6 +72,7 @@ vm=
 trap '[[ -z $vm ]] || kill $vm 2>/dev/null || true; block_time -D 2>/dev/null || true' EXIT
 block_time -I
 
+touch "$work/serial.log"
 qemu-img create -q -f qcow2 "$work/disk.qcow2" 256G
 cp /usr/share/OVMF/OVMF_VARS_4M.fd "$work/vars.fd"
 qemu-system-x86_64 -enable-kvm -machine q35 -cpu host -smp 6 -m "${VM_MEMORY:-10G}" -display none \
@@ -102,7 +103,7 @@ until [[ $(box 'systemctl show -p ConditionResult --value t3os-firstboot; test -
       fail "the installer did not reach SSH"
     fi
   elif [[ $last == *"failed, retrying"* ]]; then
-    box 'sudo tail -20 /var/lib/t3os/*.log' || true
+    box 'sudo tail -n 20 /var/lib/t3os/*.log' || true
     fail "$last"
   fi
   sleep 15
