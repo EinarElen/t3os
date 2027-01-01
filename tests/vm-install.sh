@@ -176,10 +176,12 @@ problems=()
 problem() { echo "vm-install: FAIL: $*" >&2; problems+=("$*"); }
 echo "== file modes"
 # Fedora keeps sshd_config.d private. Check the effective policy instead.
-box 'sudo test -s /etc/ssh/sshd_config.d/00-t3os.conf &&
-  sudo sshd -T | grep -Fx "passwordauthentication no" &&
-  sudo sshd -T | grep -Fx "kbdinteractiveauthentication no" &&
-  test "$(sudo sshd -T | grep "^hostkey ")" = "hostkey /etc/ssh/ssh_host_ed25519_key"' ||
+box 'sudo stat -c "%a %U %n" /etc/ssh/sshd_config.d/00-t3os.conf &&
+  sudo /usr/sbin/sshd -T' >"$work/sshd" || problem "cannot inspect SSH settings"
+grep -Ei '^(passwordauthentication|kbdinteractiveauthentication|hostkey)[[:space:]]|00-t3os' "$work/sshd" || true
+grep -Eiq '^PasswordAuthentication[[:space:]]+no$' "$work/sshd" &&
+  grep -Eiq '^KbdInteractiveAuthentication[[:space:]]+no$' "$work/sshd" &&
+  [[ $(awk 'tolower($1) == "hostkey" {print $2}' "$work/sshd") == /etc/ssh/ssh_host_ed25519_key ]] ||
   problem "unexpected SSH settings"
 (cd "$root/stick/root" && find . -mindepth 1 -path ./etc/ssh/sshd_config.d -prune -o -print | sed 's|^\.||') >"$work/files"
 printf '%s\n' /usr/local/share/t3os/install-linux-user.sh /usr/local/share/t3os/guide/README.md /usr/local/bin/t3os-doctor >>"$work/files"
