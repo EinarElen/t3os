@@ -226,12 +226,16 @@ class StageTests(unittest.TestCase):
             guide = stage / "root/usr/local/share/t3os/guide"
             for path in [stage / "root", *(stage / "root").rglob("*")]:
                 source = stick / "root" / path.relative_to(stage / "root")
+                if source.parent == STICK / "root/usr/local/bin" and not source.exists():
+                    source = STICK / "root/usr/local/sbin" / path.name
                 if not source.exists():  # build.sh adds these from outside root/
                     source = next(s for s in (STICK / path.name, STICK.parent / "bin" / path.name,
                                               STICK.parent / path.relative_to(guide) if guide in path.parents else path)
                                   if s.exists())
                 runs = path.is_dir() or mode(source) & 0o100
                 self.assertEqual(mode(path), 0o755 if runs else 0o644, path)
+            self.assertFalse((stage / "root/usr/local/sbin").exists())
+            self.assertTrue(mode(stage / "root/usr/local/bin/t3os-firstboot") & 0o100)
             self.assertTrue(mode(stage / "root/usr/local/bin/t3os-doctor") & 0o100)
             self.assertTrue((guide / "README.md").is_file())
             self.assertIn("a" * 40, (guide / "VERSION").read_text())

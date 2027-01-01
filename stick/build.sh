@@ -223,6 +223,10 @@ rm -rf "$stage"
 mkdir -p "$stage/t3os/root/usr/local/share/t3os"
 cp -R "$here/root/." "$stage/t3os/root/"
 find "$stage/t3os/root" -name .DS_Store -exec rm -f {} +
+# Fedora links /usr/local/sbin to bin. Preserve that link when copying the tree.
+local_tree=$stage/t3os/root/usr/local
+mv "$local_tree"/sbin/* "$local_tree/bin/"
+rmdir "$local_tree/sbin"
 cp "$here/early.sh" "$here/late.sh" "$here/screen.sh" "$stage/t3os/"
 # First boot runs this for the dev tools.
 cp "$here/install-linux-user.sh" "$stage/t3os/root/usr/local/share/t3os/"
