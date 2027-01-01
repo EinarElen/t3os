@@ -98,8 +98,8 @@ until [[ $(box 'systemctl show -p ConditionResult --value t3os-firstboot; test -
   ((SECONDS < deadline)) || fail "not ready after 90 minutes. Last status: $last"
   if [[ -z $last ]]; then
     tail -c 1200 "$work/serial.log"
-    if ((SECONDS > deadline - 4800)) || grep -qE 'Booting .Test this media|Installation aborted|KickstartError|Entering emergency mode' "$work/serial.log"; then
-      tail -150 "$work/serial.log"
+    if ((SECONDS > deadline - 4800)) || grep -qE 'Booting .Test this media|Installation aborted|KickstartError|Entering emergency mode|pyanaconda.errors.|Pane is dead|Installation failed' "$work/serial.log"; then
+      tail -320 "$work/serial.log"
       fail "the installer did not reach SSH"
     fi
   elif [[ $last == *"failed, retrying"* ]]; then

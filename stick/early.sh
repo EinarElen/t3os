@@ -2,7 +2,7 @@
 # Only write partitioning instructions after all disk probes succeed.
 set -eu
 
-draw() { sh /run/install/repo/t3os/screen.sh "$@" || true; }
+draw() { sh /run/t3os-media/t3os/screen.sh "$@" || true; }
 stop() { # <code> <title> <what is wrong> [<what to do>]...
   echo "t3os: $1: $3 Nothing was erased." >&2
   draw stop "$@"
@@ -14,9 +14,9 @@ describe() { echo "/dev/$1 ($(lsblk -dno SIZE,MODEL "/dev/$1" | awk '{ $1 = $1; 
 
 draw step 1
 udevadm settle -t 30 || true
-# The drive that the installer runs from. /run/install/repo can be a partition of it, or a device on
+# The drive that the installer runs from. /run/t3os-media can be a partition of it, or a device on
 # top of it: with Ventoy it is /dev/mapper/ventoy, which lsblk does not find. So ask sysfs.
-media=$(readlink -f "/sys/dev/block/$(findmnt -no MAJ:MIN /run/install/repo | tr -d ' ' | sort -u)") || media=unknown
+media=$(readlink -f "/sys/dev/block/$(findmnt -no MAJ:MIN /run/t3os-media | tr -d ' ' | sort -u)") || media=unknown
 while set -- "$media"/slaves/* && [ -e "$1" ]; do media=$(readlink -f "$1"); done
 [ ! -e "$media/partition" ] || media=$(dirname "$media")
 media=$(basename "$media")

@@ -116,7 +116,7 @@ fetch_iso() {
   mkdir -p "$cache"
   if [[ -s $base ]] && echo "$iso_sha256  $base" | check_sha 256 2>/dev/null; then return; fi
   [[ -z ${BASE_ISO:-} ]] || fail "BASE_ISO must match the Fedora Server DVD checksum"
-  local url=https://download.fedoraproject.org/pub/fedora/linux/releases/45/Server/x86_64/iso
+  local url=https://dl.fedoraproject.org/pub/fedora/linux/releases/45/Server/x86_64/iso
   echo "build: downloading $iso_name (about 4 GB)"
   download "$url/$iso_name" "$base" "$iso_sha256" || fail "could not download $iso_name; run again to continue"
 }
