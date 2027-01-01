@@ -18,7 +18,14 @@ jobs:
           sudo apt-get install -yq --no-install-recommends qemu-system-x86 qemu-utils ovmf xorriso mtools
           df -h /
       - name: Cache only the unmodified public Fedora DVD
-        uses: actions/cache@v5
+        uses: actions/cache/restore@v5
+        id: dvd
+        with:
+          path: stick/.cache/Fedora-Server-dvd-x86_64-45-1.4.iso
+          key: fedora-server-45-1.4-x86_64
+      - run: stick/build.sh fetch
+      - uses: actions/cache/save@v5
+        if: steps.dvd.outputs.cache-hit != 'true'
         with:
           path: stick/.cache/Fedora-Server-dvd-x86_64-45-1.4.iso
           key: fedora-server-45-1.4-x86_64
