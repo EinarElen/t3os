@@ -433,6 +433,8 @@ echo "failed: ${failed[*]-}"
 
     @unittest.skipUnless(shutil.which("flock"), "needs flock")
     def test_native_fedora_dependencies(self):
+        packages = (STICK / "root/usr/local/lib/t3os/packages.sh").read_text().split("base_packages=(")[1].split(")")[0].split()
+        self.assertTrue({"tar", "gzip", "xz", "unzip"}.issubset(packages))
         text = (STICK / "root/usr/local/sbin/t3os-firstboot").read_text()
         self.assertIn('dnf -y install "${base_packages[@]}"', text)
         self.assertNotRegex(text, "apt-get|dpkg|install-deps|update-grub")

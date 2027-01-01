@@ -104,7 +104,7 @@ until [[ $(box 'systemctl show -p ConditionResult --value t3os-firstboot; test -
       tail -320 "$work/serial.log"
       fail "the installer did not reach SSH"
     fi
-  elif [[ $last == *"failed, retrying"* ]]; then
+  elif [[ $last == "packages failed, retrying"* || $last == "storage failed, retrying"* ]]; then
     box 'sudo tail -n 20 /var/lib/t3os/*.log' || true
     fail "$last"
   elif [[ -n $now ]]; then

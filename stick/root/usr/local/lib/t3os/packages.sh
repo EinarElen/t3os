@@ -1,6 +1,7 @@
 # shellcheck shell=bash disable=SC2034
 # Fedora 45 packages installed on first boot.
 base_packages=(git gh git-lfs curl wget2-wget jq ripgrep fd-find tmux btop gcc gcc-c++ make
+  tar gzip bzip2 xz zstd zip which procps-ng psmisc rsync patch openssl git-delta just tokei cloc pnpm
   python3 python3-pip python-unversioned-command unzip bc file util-linux bind-utils time
   xorg-x11-server-Xvfb xorg-x11-xauth hyperfine ImageMagick sqlite golang avahi
   iw python3-pillow ffmpeg-free tig nodejs nodejs-npm dnf5-plugin-automatic pciutils)

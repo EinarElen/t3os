@@ -24,7 +24,7 @@ fi
 
 install -d -m 700 "$t/home/$user/.ssh"
 install -m 600 "$src/authorized_keys" "$t/home/$user/.ssh/authorized_keys"
-chroot "$t" usermod -c "$(cat "$src/realname")" "$user"
+chroot "$t" usermod -aG systemd-journal -c "$(cat "$src/realname")" "$user"
 chroot "$t" chown -R "$user:$user" "/home/$user/.ssh"
 
 # The build's SSH host key, the only one sshd offers (00-t3os.conf), so the
