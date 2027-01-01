@@ -1,4 +1,4 @@
-# Ubuntu leaves intel_pstate and amd-pstate on powersave with the
+# Some PCs start with the powersave governor and the
 # balance_performance energy preference. On a Core Ultra 9 285H that
 # held the P-cores at 2.3 GHz and halved 7-Zip scores. The performance governor
 # also locks the energy preference to performance. Boxes are always plugged in.

@@ -1,5 +1,4 @@
 ! t3os: quiet grays. The pink line under the title marks the window that gets the keyboard.
-! The panel (/etc/xdg/t3os/tint2rc) uses the same colors.
 border.width: 2
 padding.width: 6
 padding.height: 2

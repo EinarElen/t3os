@@ -1,8 +1,6 @@
 """The version and commit on a stick, on a box and in a release.
 Run: python3 -m unittest discover tests"""
 
-import gzip
-import hashlib
 import json
 import os
 import re
@@ -17,15 +15,6 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION = dict(line.split("=", 1) for line in (ROOT / "VERSION").read_text().splitlines())
 release = runpy.run_path(str(ROOT / "stick/root/usr/local/lib/t3os/release"))
 
-# Two packages in the form of Ubuntu's index, and curl and xorriso without a network.
-DEB = b"deb"
-INDEX = "\n".join(f"Package: linux-{kind}-7.3.0-15-generic\nFilename: pool/{kind}.deb\n"
-                  f"SHA512: {hashlib.sha512(DEB).hexdigest()}\n" for kind in ("image", "modules")) + \
-    "\nPackage: linux-image-generic\nDepends: linux-image-7.3.0-15-generic, linux-modules-7.3.0-15-generic\n"
-CURL = """#!/bin/sh
-while [ $# -gt 1 ]; do [ "$1" = -o ] && out=$2; shift; done
-case $1 in *Packages.gz) cat "$INDEX" ;; *) printf deb >"$out" ;; esac
-"""
 XORRISO = """#!/bin/sh
 while [ $# -gt 1 ]; do [ "$1" = -outdev ] && echo iso >"$2"; shift; done
 """
@@ -37,13 +26,12 @@ class StampTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name).resolve()
         (self.tmp / "bin").mkdir()
-        for name, text in {"curl": CURL, "xorriso": XORRISO}.items():
+        for name, text in {"xorriso": XORRISO}.items():
             (self.tmp / "bin" / name).write_text(text)
             (self.tmp / "bin" / name).chmod(0o755)
-        (self.tmp / "index.gz").write_bytes(gzip.compress(INDEX.encode()))
         (self.tmp / "id.pub").write_text("ssh-ed25519 AAAA test\n")
         self.env = {"PATH": f"{self.tmp}/bin:{os.environ['PATH']}", "HOME": os.environ["HOME"], "BASE_ISO": "unused",
-                    "INDEX": str(self.tmp / "index.gz"), "T3OS_USER": "tester", "T3OS_TIMEZONE": "UTC",
+                    "T3OS_USER": "tester", "T3OS_TIMEZONE": "UTC",
                     "T3OS_HOME": str(self.tmp / "keys"), "SSH_KEYS_FILE": str(self.tmp / "id.pub"),
                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull}
         # A clone with one commit and no older history, like the public repo.

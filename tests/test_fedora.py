@@ -164,7 +164,7 @@ class FedoraTests(unittest.TestCase):
                 result = self.build(WIFI_SSID="Home", WIFI_PASS=password)
                 self.assertEqual(result.returncode == 0, good, result.stderr)
                 self.assertEqual("Wi-Fi password must have" in result.stderr, not good)
-        # Ubuntu's installer has no old names. macOS still uses some.
+        # Check canonical time zones. macOS still uses some.
         for zone, name in (("Asia/Calcutta", "Asia/Kolkata"), ("Europe/Amsterdam", "Europe/Amsterdam"), ("UTC", "Etc/UTC")):
             with self.subTest(zone=zone):
                 self.assertEqual(self.build(T3OS_TIMEZONE=zone).returncode, 0)
@@ -173,7 +173,7 @@ class FedoraTests(unittest.TestCase):
             with self.subTest(zone=zone):
                 self.assertIn("there is no time zone", self.build(T3OS_TIMEZONE=zone).stderr)
 
-    def test_a_login_name_that_yaml_reads_as_another_type_stays_a_string(self):
+    def test_kickstart_preserves_the_login_name(self):
         for user in ("tester", "null", "true", "no", "y"):
             with self.subTest(user=user):
                 self.assertEqual(self.build(T3OS_USER=user).returncode, 0)
@@ -182,8 +182,7 @@ class FedoraTests(unittest.TestCase):
 
     def test_a_full_name_with_an_emoji_stays_readable_for_the_installer(self):
         config = self.tmp / "build.env"
-        # YAML rejects a literal U+0080 and folds a literal U+0085 into a space.
-        for name, quoted in (("Ana 🎉", "Ana 🎉"), ("Ana\u0080\u0085B", r"Ana\u0080\u0085B")):
+        for name in ("Ana 🎉", "Ana\u0080\u0085B"):
             config.write_text(f'T3OS_NAME="{name}"\n', encoding="utf-8")
             for env in ({"T3OS_NAME": name}, {"T3OS_CONFIG": str(config)}):
                 with self.subTest(name=name, env=env):

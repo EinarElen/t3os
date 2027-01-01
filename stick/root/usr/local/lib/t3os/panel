@@ -15,7 +15,7 @@ if [ -s "$conf/wallpaper.png" ]; then
   # Keep a copy in the size of the screen. A 6K picture costs 6 seconds and 350 MB
   # each time, and every agent session starts a screen. The copy gets the date of the
   # picture, because a picture that `mv` or `cp -p` puts here can be older than the copy.
-  # shellcheck disable=SC3013 # /bin/sh on Ubuntu is dash, and dash has -nt
+  # shellcheck disable=SC3013 # Fedora uses Bash for /bin/sh and supports -nt
   if [ ! -e "$image" ] || [ "$image" -nt "$conf/wallpaper.png" ] || [ "$conf/wallpaper.png" -nt "$image" ]; then
     # The date is read first: a picture that changes during the work has another date.
     touch -r "$conf/wallpaper.png" "$image.$$.date" &&

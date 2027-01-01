@@ -228,7 +228,7 @@ def xprop(d: str, *args: str) -> str | None:
 
 def app_windows(d: str, first_only: bool = False) -> list[str] | None:
     """Top-level app windows on display d as "id x y width height title" lines,
-    without the tint2 top bar. None if the window manager is not up yet.
+    without the desktop panel. None if the window manager is not up yet.
     Windows that close during the scan are skipped. first_only stops at the
     first app window."""
     env = {**os.environ, "DISPLAY": d}

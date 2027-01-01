@@ -10,8 +10,7 @@
 # on origin/fedora, where people can look it up.
 #
 # Output in stick/.cache/: t3os.tar.gz, t3os.tar.gz.sha256, and VERSION, which the
-# doctor and agents read to learn what the newest release is. The Release workflow
-# runs this, and publishes them with the layer.
+# doctor and agents read to learn what the newest release is.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 fail() { echo "publish: $*" >&2; exit 1; }

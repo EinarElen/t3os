@@ -1,10 +1,6 @@
 """Keep the Fedora setup prompt in sync."""
 import html
-import os
 import re
-import shutil
-import subprocess
-import tempfile
 import unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit

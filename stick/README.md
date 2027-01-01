@@ -221,7 +221,7 @@ tests need no VM: `python3 -m unittest discover tests`.
 | `grub.cfg` | stick | The boot menu |
 | `ks.cfg` | installer | Answers for Anaconda. `build.sh` fills in the user and time zone |
 | `early.sh` | installer, start | Picks the disk. Stops when an internal disk is not empty |
-| `screen.sh` | installer | Draws the installer's screen: the steps, live copy progress, and one clear message with a code when it stops or breaks |
+| `screen.sh` | installer | Draws the installer's screen: the steps, package installation status, and one clear message with a code when it stops or breaks |
 | `late.sh` | installer, end | Copies `root/`, the settings and the SSH keys. Sets up `sudo` and the network |
 | `install-linux-user.sh` | first boot | Dev tools in the home folder |
 | `root/` | the PC | All files that t3os adds to Fedora |
@@ -244,4 +244,4 @@ The main files in `root/`:
 | `etc/claude-code/managed-settings.json`, `etc/codex/hooks.json` | What runs when a session starts: `t3os update --notice`, and for Claude Code also `agent-shell.sh` |
 | `usr/local/sbin/net-watchdog` | Repairs a lost network. It never restarts the PC |
 | `usr/local/sbin/t3os-kernel-check` | The kernel error at each start |
-| `etc/sysctl.d/90-t3os.conf` | Restart after a crash, more file watchers, sandboxes for browsers |
+| `etc/sysctl.d/90-t3os.conf` | Restart after a crash, more file watchers |

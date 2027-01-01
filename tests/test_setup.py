@@ -189,7 +189,7 @@ class NetworkTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             wifi = Path(tmp, "wifi.yaml")
             wifi.write_text('      access-points:\n        "Café":\n          password: " a # b c "\n')
-            subprocess.run([sys.executable, "-c", script.replace("/etc/", "./") .replace("t3os/", "")],
+            subprocess.run([sys.executable, "-c", script.replace("/etc/", "./").replace("t3os/", "")],
                            cwd=tmp, check=True)
             profile = Path(tmp, "NetworkManager/system-connections/t3os-0.nmconnection")
             self.assertEqual(profile.stat().st_mode & 0o777, 0o600)

@@ -51,12 +51,10 @@ class DesktopTests(unittest.TestCase):
         header = (ROOT / "usr/local/share/t3os/desktop.png").read_bytes()[16:24]
         self.assertEqual("%dx%d" % struct.unpack(">II", header), SIZE)
 
-    def test_the_bar_and_the_windows_mark_the_active_one_with_the_same_colors(self):
-        bar = (ROOT / "etc/xdg/t3os/tint2rc").read_text()
-        theme = (ROOT / "usr/local/share/themes/t3os/openbox-3/themerc").read_text()
-        for key in ("window.active.title.separator.color", "window.active.title.bg.color"):
-            color = re.search(rf"^{re.escape(key)}: (#\w{{6}})$", theme, re.M).group(1)
-            self.assertIn(f"= {color} 100", bar)
+    def test_the_panel_is_in_the_fedora_package_list(self):
+        panel = (ROOT / "usr/local/lib/t3os/panel").read_text()
+        self.assertIn("exec lxpanel", panel)
+        self.assertIn("lxpanel", (ROOT / "usr/local/lib/t3os/packages.sh").read_text().split())
 
     def test_each_font_has_its_license(self):
         fonts = ROOT / "usr/local/share/fonts/t3os"
@@ -177,7 +175,7 @@ systemctl() {
         units = [f"t3os-{name}.service" for name in ("display", "wm", "panel", "spaced")]
 
         def run(root, command, status=0):
-            return subprocess.run(["bash", "-ec", 'one_apt() { "$@"; }\n' + command], cwd=root,
+            return subprocess.run(["bash", "-ec", command], cwd=root,
                                   capture_output=True, text=True, env={
                                       "PATH": "/usr/bin:/bin", "T3OS_USER": "tester", "status": str(status)})
 

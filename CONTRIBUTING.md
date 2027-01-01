@@ -1,3 +1,7 @@
+> This fork uses the `fedora` branch. Run the checks below and the manual
+> Fedora install workflow for changes to installation or first boot. The contribution
+> policy below describes the upstream project. Keep Fedora-specific changes in the fork.
+
 # Contributing
 
 t3os is small on purpose.
@@ -105,14 +109,3 @@ tests/private-check.sh
 A change to what the installer or first boot does needs the full install test,
 `tests/vm-install.sh`. It needs a Linux machine with KVM, 12 GB of free RAM and 30 GB
 of disk, and takes about 20 minutes. If you cannot run it, say so in the PR.
-
-A change to `stick/layer.sh` or to the package lists also needs the test with a layer:
-
-```sh
-stick/layer.sh
-T3OS_LAYER=$PWD/stick/.cache/t3os-packages.squashfs tests/vm-install.sh
-```
-
-The Release workflow builds the layer in the same way, tests it, and publishes that file.
-
-`main` can be broken. People install the [newest release](https://github.com/pingdotgg/t3os/releases/latest).

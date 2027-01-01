@@ -1,4 +1,4 @@
-# Ubuntu deny-lists the watchdog drivers, so systemd-modules-load skips them.
+# If the kernel did not load a watchdog driver, try one after first boot.
 # Load one here. PID 1 looks for /dev/watchdog0 again and again (90-t3os.conf).
 # On some PCs the watchdog is broken and restarts the PC at once. So the file watchdog-try
 # is on the disk for the first 5 minutes. If a start finds it, the last one ended in that
